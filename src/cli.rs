@@ -10,12 +10,12 @@ pub(super) const USAGE: &str = "usage: deck [tui | taste | curate | curate submi
                      | ctl play-album <uri> | ctl play-song <track uri> <album uri> \
                      | ctl queue-album <uri> | ctl queue-song <track uri> <album uri> \
                      | ctl unqueue <n> | ctl queue-clear | ctl pick [shelf|curated] | ctl shelf-add <uri> | ctl shelf-remove <uri> \
-                     | ctl seek <ms> | ctl radio <genre id> \
+                     | ctl seek <ms> | ctl radio <genre id> [<track uri>] \
                      | ctl favorite-add <genre id> | ctl favorite-remove <genre id> \
                      | ctl curated-reject <uri> \
                      | ctl search <query> | ctl save <file> | ctl restore <file> \
                      | status --json | search --json <query> | artist-albums --json <artist id> \
-                     | album-tracks --json <album uri> \
+                     | album-tracks --json <album uri> | christmas --json \
                      | --help | --version]";
 
 /// What the command line asks for.
@@ -51,6 +51,8 @@ pub(super) enum Mode {
     ArtistAlbumsJson(String),
     /// `deck album-tracks --json <album uri>`: the album and its tracks as JSON.
     AlbumTracksJson(String),
+    /// `deck christmas --json`: the Christmas list and whether it is the season (`christmas`).
+    ChristmasJson,
     /// `--help` / `-h`: usage to stdout.
     Help,
     /// `--version` / `-V`.
@@ -91,6 +93,7 @@ impl Mode {
             ["now-playing"] => Ok(Self::NowPlaying),
             ["serve"] => Ok(Self::Serve),
             ["status", "--json"] => Ok(Self::StatusJson),
+            ["christmas", "--json"] => Ok(Self::ChristmasJson),
             ["search", "--json", query @ ..] if !query.is_empty() => {
                 Ok(Self::SearchJson(query.join(" ")))
             }
@@ -130,6 +133,7 @@ mod tests {
         assert_eq!(mode(&["curate"]), Some(Mode::Curate));
         assert_eq!(mode(&["now-playing"]), Some(Mode::NowPlaying));
         assert_eq!(mode(&["status", "--json"]), Some(Mode::StatusJson));
+        assert_eq!(mode(&["christmas", "--json"]), Some(Mode::ChristmasJson));
         assert_eq!(mode(&["status"]), None);
         assert_eq!(
             mode(&["ctl", "like"]),

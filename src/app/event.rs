@@ -89,6 +89,12 @@ pub enum Event {
     Seek(Duration),
     /// `deck ctl radio <genre id>`: start the genre's radio.
     Radio(String),
+    /// `deck ctl radio <genre id> <uri>`: start the genre's radio from this seed, even if
+    /// the genre already plays (a song picked in the Christmas list).
+    RadioFrom {
+        genre: String,
+        seed: String,
+    },
     /// `deck ctl favorite-add|favorite-remove <id>`: the genre on the home page, or off it.
     Favorite {
         id: String,

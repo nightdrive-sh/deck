@@ -17,6 +17,7 @@
 //! at startup ([`install`]), and an own genre replaces the catalog genre of the same
 //! name: the id is derived from the name ([`slug`]), so favourites and playback state
 //! are kept.
+
 use std::{
     collections::HashSet,
     hash::{BuildHasher, RandomState},
@@ -25,6 +26,8 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+
+use crate::christmas;
 
 mod favorites;
 mod my_genres;
@@ -92,8 +95,13 @@ pub fn slug(name: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
+/// A genre by its id: the catalog's and the user's own, and the Christmas list, which is
+/// in neither (`christmas`).
 pub fn find(id: &str) -> Option<&'static Genre> {
-    all().iter().find(|g| g.id == id)
+    all()
+        .iter()
+        .find(|g| g.id == id)
+        .or_else(|| (id == christmas::ID).then(christmas::genre))
 }
 
 /// Parses and checks the catalog: ids and names are unique, and every genre has

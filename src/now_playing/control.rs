@@ -82,6 +82,12 @@ pub enum Control {
     Seek(u64),
     /// Start the genre's radio (`deck ctl radio <genre id>`).
     Radio(String),
+    /// Start the genre's radio from this seed, a track or artist URI (`deck ctl radio
+    /// <genre id> <uri>`): a song picked in the Christmas list plays first.
+    RadioFrom {
+        genre: String,
+        seed: String,
+    },
     /// Add the genre (id) to favourites, or remove it (`deck ctl favorite-add|favorite-remove <id>`).
     FavoriteAdd(String),
     FavoriteRemove(String),
@@ -136,8 +142,18 @@ impl Control {
         if let Some(ms) = line.strip_prefix("seek ") {
             return ms.trim().parse().ok().map(Self::Seek);
         }
-        if let Some(id) = line.strip_prefix("radio ") {
-            return genre_id(id).map(Self::Radio);
+        if let Some(rest) = line.strip_prefix("radio ") {
+            if let Some((id, seed)) = rest.trim().split_once(' ') {
+                let seed = seed.trim();
+                return (crate::genres::is_seed_uri(seed))
+                    .then(|| genre_id(id))
+                    .flatten()
+                    .map(|genre| Self::RadioFrom {
+                        genre,
+                        seed: seed.to_owned(),
+                    });
+            }
+            return genre_id(rest).map(Self::Radio);
         }
         if let Some(id) = line.strip_prefix("favorite-add ") {
             return genre_id(id).map(Self::FavoriteAdd);
@@ -191,6 +207,7 @@ impl Control {
             Self::ShelfRemove(uri) => format!("shelf-remove {uri}"),
             Self::Seek(ms) => format!("seek {ms}"),
             Self::Radio(id) => format!("radio {id}"),
+            Self::RadioFrom { genre, seed } => format!("radio {genre} {seed}"),
             Self::FavoriteAdd(id) => format!("favorite-add {id}"),
             Self::FavoriteRemove(id) => format!("favorite-remove {id}"),
             Self::RejectCurated(uri) => format!("curated-reject {uri}"),

@@ -250,6 +250,9 @@ fn start_now_playing(results: &UnboundedSender<app::Event>) -> Option<now_playin
             now_playing::Control::ShelfRemove(uri) => app::Event::Shelve { uri, on: false },
             now_playing::Control::Seek(ms) => app::Event::Seek(Duration::from_millis(ms)),
             now_playing::Control::Radio(id) => app::Event::Radio(id),
+            now_playing::Control::RadioFrom { genre, seed } => {
+                app::Event::RadioFrom { genre, seed }
+            }
             now_playing::Control::FavoriteAdd(id) => app::Event::Favorite { id, on: true },
             now_playing::Control::FavoriteRemove(id) => app::Event::Favorite { id, on: false },
             now_playing::Control::RejectCurated(uri) => app::Event::RejectCurated(uri),

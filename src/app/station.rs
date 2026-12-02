@@ -52,6 +52,12 @@ impl State {
     pub(super) fn request_station(&mut self, genre: &Genre, current: Option<&str>) -> Vec<Action> {
         let random = self.random();
         let seed = genre.pick_seed(current, &[], random).uri.clone();
+        self.station_from(genre, seed)
+    }
+
+    /// Fetches the genre's station from this seed: a new radio, whether the genre plays or
+    /// not.
+    pub(super) fn station_from(&mut self, genre: &Genre, seed: String) -> Vec<Action> {
         let request = RadioRequest {
             genre: genre.id.clone(),
             seed,

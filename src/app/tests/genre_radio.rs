@@ -27,6 +27,30 @@ fn remote_radio_starts_the_genre_and_shows_in_now_playing_info() {
 }
 
 #[test]
+fn remote_radio_from_a_song_starts_christmas_there_even_while_it_plays() {
+    let mut app = genre_app(&[]);
+    let first = crate::christmas::tracks()[3].uri.clone();
+    let request = radio_request(&app.send(Event::RadioFrom {
+        genre: "christmas".into(),
+        seed: first.clone(),
+    }));
+    assert_eq!(
+        (request.genre.as_str(), request.seed.as_str()),
+        ("christmas", first.as_str())
+    );
+    let page = crate::christmas::page(&first, &[], 9);
+    let actions = app.send(radio_loaded(&request, page));
+    assert!(actions.contains(&Action::Play(Item::Track(first))));
+
+    let other = crate::christmas::tracks()[7].uri.clone();
+    let request = radio_request(&app.send(Event::RadioFrom {
+        genre: "christmas".into(),
+        seed: other.clone(),
+    }));
+    assert_eq!(request.seed, other);
+}
+
+#[test]
 fn remote_favorites_and_curated_reject() {
     let mut app = genre_app(&["lofi"]);
     let on = |id: &str, on| Event::Favorite { id: id.into(), on };

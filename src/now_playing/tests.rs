@@ -123,6 +123,10 @@ fn control_lines_round_trip() {
         Control::Pick(crate::picks::PickFrom::Curated),
         Control::Seek(83_000),
         Control::Radio("indie-rock".to_owned()),
+        Control::RadioFrom {
+            genre: "christmas".to_owned(),
+            seed: "spotify:track:2FRnf9qhLbvw8fu4IBXx78".to_owned(),
+        },
         Control::FavoriteAdd("lofi".to_owned()),
         Control::FavoriteRemove("lofi".to_owned()),
         Control::RejectCurated("spotify:album:a".to_owned()),

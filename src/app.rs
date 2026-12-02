@@ -463,6 +463,13 @@ impl State {
                     Vec::new()
                 }
             },
+            Event::RadioFrom { genre: id, seed } => match genres::find(&id) {
+                Some(genre) => self.station_from(genre, seed),
+                None => {
+                    self.error = Some(format!("no such genre: {id}"));
+                    Vec::new()
+                }
+            },
             Event::Favorite { id, on: true } if !self.favorite(&id) => {
                 vec![Action::AddFavorite(id)]
             }

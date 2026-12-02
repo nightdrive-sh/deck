@@ -1,5 +1,6 @@
 mod app;
 mod catalog;
+mod christmas;
 mod cli;
 mod coarse_genre;
 mod config;
@@ -63,6 +64,15 @@ fn main() -> ExitCode {
             if let Some(window) = desktop_window() {
                 return open_window(&window);
             }
+        }
+        Mode::ChristmasJson => {
+            return match christmas::print_json() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("deck: {e:#}");
+                    ExitCode::FAILURE
+                }
+            };
         }
         Mode::StatusJson => {
             return match status::print() {
@@ -251,6 +261,8 @@ async fn run_mode(mode: Mode) -> Result<()> {
         }
         Mode::NowPlaying => now_playing(),
         // Already handled in `main` before tokio.
-        Mode::Help | Mode::Version | Mode::Ctl(_) | Mode::StatusJson => Ok(()),
+        Mode::Help | Mode::Version | Mode::Ctl(_) | Mode::StatusJson | Mode::ChristmasJson => {
+            Ok(())
+        }
     }
 }

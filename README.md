@@ -50,6 +50,9 @@ works without it.
 - **Queue:** add tracks or whole albums; the queue plays right after the current track.
 - **Genre radio:** endless music from a genre (lofi, synthwave, shoegaze, 60s rock…),
   and you can add [your own genres](#your-own-genres).
+- **Christmas:** about 200 Christmas songs picked by Claude, mostly American and British,
+  evergreens and less-heard ones, played as a radio in a shuffle (`deck ctl radio christmas`).
+  Deck is about albums, but Christmas albums are mostly filler, so this one is songs.
 - **Like** the playing track with `l`. It goes to your Liked Songs in Spotify (♥).
 - **Media keys and Now Playing:** the Mac's ⏯ ⏮ ⏭ keys control Deck, and the playing
   track shows in Control Center and on the lock screen with its cover.
@@ -250,6 +253,11 @@ genre. When a station starts repeating itself, the radio continues seamlessly fr
 another starting point. Compilation albums go on the shelf under their album artist,
 usually "Various Artists".
 
+The Christmas list is a radio too, of Deck's own list (`christmas/christmas.json`) instead
+of a Spotify station: `deck ctl radio christmas` plays it in a shuffle from a random song,
+`deck ctl radio christmas <track uri>` from that song. `deck christmas --json` prints the
+list and whether it is the season (15 November to 6 January), when a window shows it.
+
 ### Your own genres
 
 You can add genres with the help of an AI assistant such as Claude Code. Ask it to run
@@ -294,7 +302,8 @@ On Linux the same helper registers Deck as the MPRIS player "Deck", so media key
 - `deck ctl shelf-add <spotify:album:…>` puts an album on your shelf, `deck ctl shelf-remove <spotify:album:…>`
   takes it off.
 - `deck ctl seek <ms>` jumps to that position in the playing track (paused stays paused).
-- `deck ctl radio <genre id>` starts the genre's radio (the ids: `deck genre list`), and
+- `deck ctl radio <genre id> [<track uri>]` starts the genre's radio (the ids: `deck genre list`, and `christmas`),
+  from that track when one is given, and
   `deck ctl favorite-add <genre id>` / `favorite-remove <genre id>` puts a genre on the home page or takes it off.
 - `deck ctl pick [shelf|curated]` (Pick for me) plays an album from your shelf, Curated or both, at random but like
   drawing from a hat: an album comes again only once all the others have played. The whole album goes to the front of

@@ -8,7 +8,8 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     app::{self, Action},
     catalog::Catalog,
-    genres::Favorites,
+    christmas,
+    genres::{self, Favorites},
     history, listened,
     lists::{AlbumList, CuratedFiles},
     now_playing, picks,
@@ -166,6 +167,14 @@ impl Deck {
             }
             Action::RejectCurated(uri) => {
                 let _ = self.results.send(reject_curated(&self.lists, &uri));
+            }
+            // The Christmas list is here, not at Spotify: its page comes at once
+            Action::LoadRadio(request) if request.genre == christmas::ID => {
+                let page = christmas::page(&request.seed, &request.previous, genres::random());
+                let _ = self.results.send(app::Event::RadioLoaded {
+                    request,
+                    result: Ok(page),
+                });
             }
             Action::LoadRadio(request) => {
                 let radio = self.radio.clone();
