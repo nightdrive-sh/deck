@@ -110,19 +110,24 @@ create their own app.)
 limit is shared by all the apps of one developer account, so a second app does not help:
 if you experiment with Deck's code, avoid loops that call the Web API.
 
-### 3. Write the config file
+### 3. Write the keys and config files
 
-Create the file `~/.config/deck/config.toml` and put your Client ID in it:
+Create the file `~/.config/deck/keys.toml`, readable by you only, and put your Client ID
+in it:
 
 ```sh
 mkdir -p ~/.config/deck
-echo 'client_id = "PASTE-YOUR-CLIENT-ID-HERE"' > ~/.config/deck/config.toml
+(umask 077; echo 'client_id = "PASTE-YOUR-CLIENT-ID-HERE"' > ~/.config/deck/keys.toml)
 ```
 
-Replace `PASTE-YOUR-CLIENT-ID-HERE` with the Client ID, keeping the quotes.
+Replace `PASTE-YOUR-CLIENT-ID-HERE` with the Client ID, keeping the quotes. `keys.toml`
+holds your API keys and nothing else, so you can share or sync your settings without
+them. (A key put in `config.toml`, as older Decks had it, still works: Deck moves it to
+`keys.toml` when it starts.)
 
-Deck plays at 160 kbps (Ogg Vorbis) by default. For the best sound quality, add a line
-with `bitrate = 320` (the allowed values are 96, 160 and 320):
+Settings go in `~/.config/deck/config.toml`. Deck plays at 160 kbps (Ogg Vorbis) by
+default. For the best sound quality, add a line with `bitrate = 320` (the allowed values
+are 96, 160 and 320):
 
 ```sh
 echo 'bitrate = 320' >> ~/.config/deck/config.toml
@@ -270,7 +275,7 @@ each one and only saves the genre if at least three of them work.
 - `deck genre remove <name>` removes your genre.
 - `deck genre list` lists all genres. Yours have `"own": true`.
 
-Your genres are in `~/.config/deck/my-genres.json`, and they appear in Genres the next time
+Your genres are in `~/.local/share/deck/my-genres.json`, and they appear in Genres the next time
 you start Deck. A genre of your own with the same name as a built-in genre replaces it,
 and removing yours brings the built-in one back.
 
@@ -278,7 +283,7 @@ and removing yours brings the built-in one back.
 
 `l` likes the playing track: it is saved to your Liked Songs in Spotify and gets a ♥.
 Pressing `l` again removes the like. Liked tracks have a ♥ in track lists and the radio,
-too. Likes need your own Spotify app (`client_id` in `config.toml`).
+too. Likes need your own Spotify app (`client_id` in `keys.toml`).
 
 ### Media keys and Now Playing
 
@@ -324,9 +329,9 @@ the queue (`queue`: each track's `uri`, `title`, `artist`, `duration_ms` and `al
 genre radio (`radio`: its `genre` id, `name` and `tracks` from the playing one on, each with `uri`, `title`,
 `artist`, `album` and `album_uri`) and Deck's latest error (`error`).
 
-Deck also keeps which albums you have listened to (`~/.local/state/deck/listened.json`, for a window to show): a
+Deck also keeps which albums you have listened to (`~/.local/share/deck/listened.json`, for a window to show): a
 track counts once half of it has played, and an album is listened once half of its tracks have (`listened: true`).
-And what you have played lately, album by album, newest first (`~/.local/state/deck/history.json`): an album goes in
+And what you have played lately, album by album, newest first (`~/.local/share/deck/history.json`): an album goes in
 when one of its tracks has played halfway, playing it again within a few hours only moves it up, and entries older than
 30 days are dropped.
 
@@ -370,12 +375,17 @@ lines you write about your taste. You need:
 `deck` and `claude` must both be found in your terminal's `PATH` (check with
 `command -v deck claude`).
 
-### 1. Add Last.fm to the config file, or write about your taste
+### 1. Add Last.fm to the keys and config files, or write about your taste
 
-With Last.fm, add two lines to `~/.config/deck/config.toml`:
+With Last.fm, add your API key to `~/.config/deck/keys.toml`:
 
 ```toml
 lastfm_api_key = "your Last.fm API key"
+```
+
+and your username to `~/.config/deck/config.toml`:
+
+```toml
 lastfm_user = "your Last.fm username"
 ```
 
@@ -459,25 +469,49 @@ them meets it first, the others wait too.
 
 | Path | What is there |
 |---|---|
-| `~/.config/deck/config.toml` | Settings: `client_id`, `bitrate`, `lastfm_api_key`, `lastfm_user` (other keys are an error, so a typo does not go unnoticed) |
-| `~/.config/deck/shelf.json` | Your shelf |
-| `~/.config/deck/genres.json` | Your favourite genres on the home view |
-| `~/.config/deck/my-genres.json` | Your own genres |
-| `~/.config/deck/curated.json` | This week's Curated list |
-| `~/.config/deck/curated-history.json` | Everything Curated has suggested |
+| `~/.config/deck/config.toml` | Settings: `bitrate`, `lastfm_user` (other keys are an error, so a typo does not go unnoticed) |
+| `~/.config/deck/keys.toml` | API keys, readable by you only: `client_id`, `lastfm_api_key` |
 | `~/.config/deck/taste.md` | Optional: a few lines about your taste, for Curated |
+| `~/.local/share/deck/` | Your data, the same on every computer you use Deck on (see below) |
+| `~/.local/share/deck/shelf.json` | Your shelf |
+| `~/.local/share/deck/genres.json` | Your favourite genres on the home view |
+| `~/.local/share/deck/my-genres.json` | Your own genres |
+| `~/.local/share/deck/curated.json` | This week's Curated list |
+| `~/.local/share/deck/curated-history.json` | Everything Curated has suggested |
+| `~/.local/share/deck/history.json` | What you have played lately |
+| `~/.local/share/deck/listened.json` | The albums you have listened to |
 | `~/.cache/deck/` | Sign-ins (`credentials.json`, `webapi.json`), Deck's log `deck.log` (the previous run's log is `deck.log.1`), Curated's log `curate.log` and the caches below |
 | `~/.cache/deck/curate-searches.json` | Spotify searches of the last day by `deck curate submit` and `deck genre add`, the daily search count, and Curated's candidates that were not found on Spotify (kept for half a year) |
 | `~/.cache/deck/rate-limit.json` | A possible 429 block from Spotify, shared by Deck, `deck curate submit` and `deck genre add` |
 | `~/.cache/deck/lastfm-albums.json` | Albums you have listened to on Last.fm, fetched again after a day |
 | `~/.cache/deck/curate/` | The weekly Curated run's working folder: Claude's candidate files from the latest run |
 | `~/.local/state/deck/playback.json` | What was playing when you quit |
+| `~/.local/state/deck/picked.json` | The albums Pick for me has played (this computer's own) |
 
-Deck writes its files safely (a crash never leaves half a file). If one of the files in
-`~/.config/deck/` is broken, for example after editing it by hand, Deck shows an error
+Deck writes its files safely (a crash never leaves half a file). If your shelf, genres
+or Curated list is broken, for example after editing it by hand, Deck shows an error
 and does not overwrite it, so you can fix it. You can edit the shelf and the favourite
 genres while Deck is open: Deck reads the file again before it changes it, so your
-edits are kept.
+edits are kept, and it shows a change made by another program within a few seconds.
+
+### On several computers
+
+Everything in `~/.local/share/deck/` is your data and nothing else: no keys, nothing
+about the computer. Sync that folder and every computer has the same shelf, genres,
+Curated and history. Deck works the same without a sync, from these local files, and
+never waits for one. (Your own genres synced in show up the next time Deck starts.)
+
+A file changed on two computers before they synced can be merged with
+`deck merge <file name> <base> <mine> <theirs>`, which prints the merged file: `base` is
+the version both last had (`""` when there is none), `mine` and `theirs` the two
+computers' versions. What either side added to or removed from the shelf and the
+genres is kept, the newer Curated list wins and albums rejected on either side stay out,
+and every play from both is kept. A file it can't merge is an error (exit status 1).
+[Nightdrive](https://github.com/nightdrive-sh/nightdrive)'s Hub syncs the folder this way.
+
+Older Decks kept these files in `~/.config/deck/` and `~/.local/state/deck/`. Deck moves
+them to `~/.local/share/deck/` when it starts (a file already there is kept, and the old
+one left as it was).
 
 ## Troubleshooting
 
@@ -493,7 +527,7 @@ edits are kept.
 
 - **The browser says the redirect URI is invalid:** check that your Spotify app has
   exactly `http://127.0.0.1:8898/login` as a Redirect URI and that `client_id` in
-  `config.toml` is that app's Client ID.
+  `keys.toml` is that app's Client ID.
 - **Search or likes fail with 429 / "rate limiting":** Spotify has blocked your app for
   too many requests. It passes by itself, usually within some hours. Playback and genre
   radio keep working meanwhile.

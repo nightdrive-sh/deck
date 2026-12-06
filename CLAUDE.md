@@ -47,12 +47,15 @@ and push that: COPR builds the new package, and Nightdrive's System update insta
   fixtures in `src/app/tests.rs`.
 - **`main`** and its helpers: the event loop and all IO. `src/main.rs` is the module list,
   `main` and the subcommands' dispatch (`deck taste`, `deck curate`, `deck curate submit`,
-  `deck curate genres`, `deck genre …`, `deck status --json`, `deck ctl`, and the
+  `deck curate genres`, `deck genre …`, `deck status --json`, `deck ctl`, `deck merge`, and the
   internal `deck now-playing`);
   `cli` parses the command line (`Mode`, the usage). `event_loop` signs in, reads keys and
   player events, calls `State::update` and draws; `deck` (`Deck`) carries out each
   `Action` (often in a tokio task that sends the result back as an `Event`); `logging` is
-  the log file and stderr sent to it while the UI is open.
+  the log file and stderr sent to it while the UI is open. Every command but `deck merge`
+  and the ones answered before tokio first moves old data files (`data::move_old`).
+  `src/deck/watch.rs` notices the data files another program (a sync) changed while
+  Deck is open, by their times and sizes every two seconds, and reads them again.
 - **`ui`**: draws the state with ratatui. No logic: decisions belong in `app`. `src/ui.rs`
   is the layout, the top rows and the colours; the views are in `src/ui/home.rs` (shelf,
   Genres, Curated) and `src/ui/views.rs`, the shared list and text helpers in
@@ -69,7 +72,7 @@ re-exported, and its tests in `src/<module>/tests.rs` or, by topic, `tests/`):
 | `radio` | Genre radio pages from Spotify's radio stations (apollo) |
 | `genres` | The built-in genre catalog (`genres/genres.json`, compiled in); favourites and the user's own genres in `src/genres/` (`favorites`, `my_genres`) |
 | `genre_cli` | `deck genre add / remove / list / prompt`; the seed check in `src/genre_cli/check.rs` (Spotify behind a trait), the real Spotify in `live.rs` |
-| `shelf` | The album shelf (`~/.config/deck/shelf.json`); the order of artists and albums in `src/shelf/sort.rs` |
+| `shelf` | The album shelf (`~/.local/share/deck/shelf.json`); the order of artists and albums in `src/shelf/sort.rs` |
 | `lists` | The Curated list and its history (tests in `src/lists/tests.rs`) |
 | `curate` | `deck curate submit` and its check rules, used by the weekly Curated run; `deck taste` in `src/curate/taste.rs`, the searches with their cache, budget and 429 block in `search.rs`, the albums' rough genres and `deck curate genres` in `genres.rs` |
 | `coarse_genre` | A genre list (the curator's, Last.fm tags) reduced to one to three coarse words for a Curated row |
@@ -80,7 +83,9 @@ re-exported, and its tests in `src/<module>/tests.rs` or, by topic, `tests/`):
 | `status` | `deck status --json`: what the running Deck plays, from the state file (Linux) |
 | `instance` | One Deck at a time on Linux: the lock `$XDG_RUNTIME_DIR/deck/deck.lock`, held from the start |
 | `sink` | The ALSA output on Linux, whose stop gives up on a device that never finishes playing out (PipeWire) |
-| `config` | `~/.config/deck/config.toml`, directory paths and the shared OAuth client |
+| `config` | `~/.config/deck/config.toml` (settings), directory paths and the shared OAuth client; the API keys in `keys.toml` (0600, moved there from `config.toml`) in `src/config/keys.rs` |
+| `data` | The data folder `~/.local/share/deck` (shelf, Curated, genres, history, listened): only what is the same on every computer, so a sync can carry it whole; moves the files from their old places on start |
+| `merge` | `deck merge NAME BASE MINE THEIRS`: a data file edited on two computers merged for a sync (Nightdrive's Hub calls it); the keyed three-way merge in `src/merge/three_way.rs` |
 | `rate_limit` | Spotify's 429 block shared by all Deck processes (`~/.cache/deck/rate-limit.json`) |
 | `store` | Atomic JSON read and write shared by the modules that keep files |
 
@@ -105,7 +110,12 @@ Curated is built outside the app: `deck curate` runs Claude Code with `curate/pr
   state and caches (`playback.json`, `webapi.json`, `rate-limit.json`, the search cache)
   are the exception: a broken one is logged and replaced.
 - **Reread a user file before changing it** (see `Shelf::add`), so that edits made by
-  hand while Deck is open are not overwritten.
+  hand or by a sync while Deck is open are not overwritten. A file kept in memory and
+  written whole (`listened.json`) adds what the file has first (`ListenedFile::save`).
+- **Deck never depends on a sync.** Its data are plain local files that work the same
+  without one; a sync (Nightdrive's Hub) only carries `~/.local/share/deck` and calls
+  `deck merge`. Nothing waits for the network, and a new data file goes in `data::FILES`
+  with its merge in `merge`. Keys and machine-specific state never go in the data folder.
 - **Secrets are owner-only**: `~/.cache/deck` is 0700 and sign-in files are 0600.
 - **Keep files small**: the code is written by Claude, so one module does one thing in
   ~200–400 lines. Past ~600, split off what stands on its own (a submodule, a widget);
