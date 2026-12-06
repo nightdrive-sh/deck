@@ -54,8 +54,8 @@ pub async fn taste() -> Result<()> {
     };
     if lastfm.is_none() && notes.is_none() && shelf.is_empty() && played.is_empty() {
         bail!(
-            "Curated has nothing to go on yet. Add Last.fm to ~/.config/deck/config.toml \
-             (lastfm_api_key and lastfm_user), or write a few lines about the music you \
+            "Curated has nothing to go on yet. Add Last.fm (lastfm_api_key \
+             in ~/.config/deck/keys.toml, lastfm_user in config.toml), or write a few lines about the music you \
              like in ~/.config/deck/taste.md, or put some albums on your shelf"
         );
     }
@@ -123,7 +123,7 @@ pub(super) fn lastfm_client(config: &Config) -> Result<Option<LastFm>> {
         .filter(|k| !k.trim().is_empty())
     else {
         bail!(
-            "lastfm_api_key is missing from ~/.config/deck/config.toml. Create an API \
+            "lastfm_api_key is missing from ~/.config/deck/keys.toml. Create an API \
              account at https://www.last.fm/api/account/create and add the line \
              lastfm_api_key = \"<your API key>\""
         );

@@ -20,8 +20,8 @@ const CURATED_SETUP: &[&str] = &[
     "Curated is a weekly list of 20 albums you have not heard yet, picked for your taste \
      by Claude Code from your Last.fm history. Every album comes with a reason.",
     "To set it up:",
-    "1. Add lastfm_api_key and lastfm_user to ~/.config/deck/config.toml and check them \
-     with: deck taste",
+    "1. Add lastfm_api_key to ~/.config/deck/keys.toml and lastfm_user to \
+     ~/.config/deck/config.toml, and check them with: deck taste",
     "2. Make the first list in a terminal (needs Claude Code): deck curate",
     "3. To get a new list every week, see \"Setting up Curated\" in Deck's README.",
 ];

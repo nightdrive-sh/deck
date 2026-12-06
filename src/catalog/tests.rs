@@ -8,8 +8,9 @@ use librespot_oauth::OAuthError;
 use super::*;
 use crate::catalog::{
     api::{SearchPage, search_results},
-    auth::{has_library_scopes, rejected, write_private},
+    auth::{has_library_scopes, rejected},
 };
+use crate::store::write_private;
 
 #[test]
 fn search_response_gives_songs_with_their_albums() {
@@ -176,11 +177,6 @@ fn token_file_is_written_atomically_for_the_owner_only() {
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("webapi.json");
-    let tmp = dir.path().join("webapi.json.tmp");
-    // A leftover from a crash, readable by everyone.
-    fs::write(&tmp, "old").unwrap();
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644)).unwrap();
-
     write_private(&path, b"{\"refresh_token\":\"r\"}").unwrap();
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
@@ -190,7 +186,8 @@ fn token_file_is_written_atomically_for_the_owner_only() {
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
     );
-    assert!(!tmp.exists());
+    // The temporary file is uniquely named and gone after the rename.
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 
     write_private(&path, b"new").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "new");

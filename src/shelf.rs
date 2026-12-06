@@ -1,4 +1,4 @@
-//! The album shelf (`~/.config/deck/shelf.json`): Deck's own hand-picked album list.
+//! The album shelf (`~/.local/share/deck/shelf.json`): Deck's own hand-picked album list.
 //!
 //! The file is a JSON list of `{uri, name, artist, artist_id, year}`. Every change
 //! rereads the file first, so that edits made by hand while Deck is open are kept,
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     catalog::Album,
-    config,
+    data,
     store::{read_json, write_atomic},
 };
 
@@ -30,7 +30,7 @@ pub struct Shelf {
 
 impl Shelf {
     pub fn default_path() -> Result<PathBuf> {
-        Ok(config::config_dir()?.join("shelf.json"))
+        data::path(data::SHELF)
     }
 
     /// Reads the shelf. A missing file means an empty shelf.
@@ -113,7 +113,7 @@ impl Shelf {
 }
 /// An album in the shelf file. The album id is the last part of the Spotify URI.
 #[derive(Serialize, Deserialize)]
-struct Entry {
+pub(crate) struct Entry {
     uri: String,
     name: String,
     artist: String,

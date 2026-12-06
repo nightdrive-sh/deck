@@ -61,7 +61,7 @@ pub async fn fill_current() -> Result<()> {
         return Ok(());
     }
     let Some(lastfm) = lastfm_client(&Config::load()?)? else {
-        bail!("deck curate genres needs Last.fm: lastfm_api_key in ~/.config/deck/config.toml");
+        bail!("deck curate genres needs Last.fm: lastfm_api_key in ~/.config/deck/keys.toml");
     };
     let mut by_artist = HashMap::new();
     for (index, (id, name)) in artists.iter().enumerate() {

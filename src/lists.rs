@@ -1,5 +1,5 @@
-//! Album lists alongside the shelf: Curated (`~/.config/deck/curated.json`) and its
-//! history (`~/.config/deck/curated-history.json`).
+//! Album lists alongside the shelf: Curated (`~/.local/share/deck/curated.json`) and
+//! its history (`~/.local/share/deck/curated-history.json`).
 //!
 //! `deck curate submit` writes the whole list and adds the suggestions to the history. Deck
 //! removes a rejected album from the list and marks the rejection in the history
@@ -107,9 +107,9 @@ pub struct CuratedFiles {
 }
 
 impl CuratedFiles {
-    /// The files in the directory `~/.config/deck/`.
+    /// The files in Deck's data folder (`~/.local/share/deck/`).
     pub fn default_paths() -> Result<Self> {
-        Ok(Self::in_dir(&config::config_dir()?))
+        Ok(Self::in_dir(&config::data_dir()?))
     }
 
     pub fn in_dir(dir: &Path) -> Self {
@@ -245,7 +245,7 @@ fn strip_brackets(name: &str) -> String {
 }
 
 #[derive(Serialize, Deserialize)]
-struct CuratedFile {
+pub(crate) struct CuratedFile {
     round: String,
     created: String,
     albums: Vec<CuratedEntry>,

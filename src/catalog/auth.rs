@@ -2,9 +2,7 @@
 //! (`~/.cache/deck/webapi.json`), its renewal, and the browser when that is not enough.
 
 use std::{
-    fs::{self, OpenOptions},
-    io::Write,
-    os::unix::fs::OpenOptionsExt,
+    fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -14,7 +12,7 @@ use librespot_oauth::{OAuthClient, OAuthError, OAuthToken};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use crate::config;
+use crate::{config, store::write_private};
 
 /// Scopes for the user's own app: Liked Songs. Search and albums need no scopes.
 const LIBRARY_SCOPES: &[&str] = &["user-library-read", "user-library-modify"];
@@ -126,28 +124,6 @@ impl AppAuth {
 /// The refresh token of the user's own app (`~/.cache/deck/webapi.json`).
 fn token_path() -> Result<PathBuf> {
     Ok(config::private_cache_dir()?.join("webapi.json"))
-}
-
-/// Writes the file atomically (`.tmp` and rename), readable by the owner only
-/// (0600), so that the token is never readable by others, not even for a moment.
-pub(super) fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    // A crash leftover may have other permissions, and `mode` only applies to new files.
-    match fs::remove_file(&tmp) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-        _ => {}
-    }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    file.write_all(contents)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&tmp, path)
 }
 
 /// The result of refreshing the saved token when the network worked.

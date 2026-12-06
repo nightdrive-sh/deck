@@ -1,4 +1,4 @@
-//! Favourite genres (`~/.config/deck/genres.json`), kept like the shelf: every change
+//! Favourite genres (`~/.local/share/deck/genres.json`), kept like the shelf: every change
 //! rereads the file and saves it at once, and a broken file is never overwritten.
 
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Genre, all, find};
 use crate::{
-    config,
+    data,
     store::{read_json, save_json},
 };
 
@@ -21,13 +21,13 @@ pub struct Favorites {
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct FavoritesFile {
+pub(crate) struct FavoritesFile {
     pub(super) favorites: Vec<String>,
 }
 
 impl Favorites {
     pub fn default_path() -> Result<PathBuf> {
-        Ok(config::config_dir()?.join("genres.json"))
+        data::path(data::FAVORITES)
     }
 
     /// Reads the favourites. A missing file means there are no favourites.

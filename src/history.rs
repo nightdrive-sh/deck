@@ -1,9 +1,10 @@
-//! What you have played lately, album by album (`~/.local/state/deck/history.json`), for a
+//! What you have played lately, album by album (`~/.local/share/deck/history.json`), for a
 //! window's History: an album goes in when one of its tracks has played halfway, newest
 //! first. Playing it again soon after only moves it to the top; after [`KEEP_DAYS`] an entry
 //! is dropped, so the file stays small however much you listen.
 //!
-//! Deck's own state, like `picked.json`: a broken file is logged and replaced.
+//! In Deck's data folder ([`crate::data`]), the same on every computer, but Deck's own record
+//! like `picked.json`: a broken file is logged and replaced.
 
 use std::path::PathBuf;
 
@@ -11,7 +12,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config,
+    data,
     store::{read_json, save_json},
 };
 
@@ -45,6 +46,23 @@ pub fn record(history: &mut Vec<Played>, played: Played) {
     history.retain(|p| now.saturating_sub(p.at) < KEEP_DAYS * 24 * 60 * 60);
 }
 
+/// Two computers' histories put together ([`crate::merge`]): newest first, and a listen
+/// followed by a later one of the same album within [`SAME_LISTEN_SECS`] is that one, as
+/// [`record`] makes it on one computer.
+pub fn settle(mut history: Vec<Played>) -> Vec<Played> {
+    history.sort_by_key(|p| std::cmp::Reverse(p.at));
+    let mut kept: Vec<Played> = Vec::with_capacity(history.len());
+    for played in history {
+        let again_soon = kept
+            .iter()
+            .any(|k| k.uri == played.uri && k.at.saturating_sub(played.at) < SAME_LISTEN_SECS);
+        if !again_soon {
+            kept.push(played);
+        }
+    }
+    kept
+}
+
 /// `history.json`.
 #[derive(Debug, Clone)]
 pub struct HistoryFile {
@@ -53,7 +71,7 @@ pub struct HistoryFile {
 
 impl HistoryFile {
     pub fn default_path() -> Result<Self> {
-        Ok(Self::at(config::state_dir()?.join("history.json")))
+        Ok(Self::at(data::path(data::HISTORY)?))
     }
 
     pub fn at(path: PathBuf) -> Self {

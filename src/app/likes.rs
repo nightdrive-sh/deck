@@ -5,7 +5,7 @@ use super::*;
 
 /// Ctrl+L without your own Spotify app.
 pub(super) const LIKES_NEED_APP: &str =
-    "liking songs needs your own Spotify app: set client_id in ~/.config/deck/config.toml";
+    "liking songs needs your own Spotify app: set client_id in ~/.config/deck/keys.toml";
 
 /// Liked tracks for the session. Not saved.
 #[derive(Debug, Default)]

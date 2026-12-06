@@ -5,7 +5,7 @@
 //! Spotify station the radio plays ([`crate::radio`]). Seeds are chosen so that the
 //! station hits the genre; the manual run `live_catalog_stations` fetches every station.
 //!
-//! Favourites (`~/.config/deck/genres.json`, `{"favorites": [...]}`) are handled like
+//! Favourites (`~/.local/share/deck/genres.json`, `{"favorites": [...]}`) are handled like
 //! the shelf: every change rereads the file first and saves it atomically right away.
 //! A broken file is never overwritten: `load` and every change return an error, and if
 //! the file is broken at startup the caller uses [`Favorites::unavailable`], which is
@@ -33,7 +33,9 @@ mod favorites;
 mod my_genres;
 
 pub use favorites::Favorites;
+pub(crate) use favorites::FavoritesFile;
 pub use my_genres::MyGenres;
+pub(crate) use my_genres::MyGenresFile;
 
 const CATALOG: &str = include_str!("../genres/genres.json");
 

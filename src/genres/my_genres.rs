@@ -1,4 +1,4 @@
-//! The user's own genres (`~/.config/deck/my-genres.json`), which `deck genre add` writes.
+//! The user's own genres (`~/.local/share/deck/my-genres.json`), which `deck genre add` writes.
 
 use std::path::{Path, PathBuf};
 
@@ -7,11 +7,11 @@ use serde::{Deserialize, Serialize};
 
 use super::{Genre, slug, validate};
 use crate::{
-    config,
+    data,
     store::{read_json, save_json},
 };
 
-/// The user's own genres (`~/.config/deck/my-genres.json`, `{"genres": [...]}`).
+/// The user's own genres (`~/.local/share/deck/my-genres.json`, `{"genres": [...]}`).
 /// A broken file is not overwritten: `load` returns an error.
 #[derive(Debug)]
 pub struct MyGenres {
@@ -20,13 +20,13 @@ pub struct MyGenres {
 }
 
 #[derive(Serialize, Deserialize)]
-struct MyGenresFile {
+pub(crate) struct MyGenresFile {
     genres: Vec<Genre>,
 }
 
 impl MyGenres {
     pub fn default_path() -> Result<PathBuf> {
-        Ok(config::config_dir()?.join("my-genres.json"))
+        data::path(data::MY_GENRES)
     }
 
     /// Reads and checks the user's own genres like the catalog; in addition, the id must

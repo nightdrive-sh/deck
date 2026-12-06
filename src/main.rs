@@ -6,6 +6,7 @@ mod coarse_genre;
 mod config;
 mod curate;
 mod curate_run;
+mod data;
 mod deck;
 mod event_loop;
 mod genre_cli;
@@ -16,6 +17,7 @@ mod lastfm;
 mod listened;
 mod lists;
 mod logging;
+mod merge;
 mod now_playing;
 mod picks;
 mod playback;
@@ -76,6 +78,20 @@ fn main() -> ExitCode {
         }
         Mode::StatusJson => {
             return match status::print() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("deck: {e:#}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Mode::Merge {
+            name,
+            base,
+            mine,
+            theirs,
+        } => {
+            return match merge::print(&name, base.as_deref(), &mine, &theirs) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("deck: {e:#}");
@@ -166,6 +182,9 @@ fn now_playing() -> Result<()> {
 }
 
 async fn run_mode(mode: Mode) -> Result<()> {
+    if mode != Mode::NowPlaying {
+        data::move_old()?;
+    }
     match mode {
         // The lock first: a Deck that is already running keeps its log.
         Mode::Deck | Mode::Tui => {
@@ -261,8 +280,11 @@ async fn run_mode(mode: Mode) -> Result<()> {
         }
         Mode::NowPlaying => now_playing(),
         // Already handled in `main` before tokio.
-        Mode::Help | Mode::Version | Mode::Ctl(_) | Mode::StatusJson | Mode::ChristmasJson => {
-            Ok(())
-        }
+        Mode::Help
+        | Mode::Version
+        | Mode::Ctl(_)
+        | Mode::StatusJson
+        | Mode::ChristmasJson
+        | Mode::Merge { .. } => Ok(()),
     }
 }

@@ -1,7 +1,7 @@
 //! Spotify Web API: search, artist albums, album tracks and Liked Songs.
 //!
 //! The token comes from an OAuth sign-in to the user's own Spotify app when
-//! `config.toml` gives a `client_id`. Otherwise the librespot session token (login5)
+//! `keys.toml` gives a `client_id`. Otherwise the librespot session token (login5)
 //! is used, which Spotify rate limits because of the shared client ID (429).
 //! Subcommands (`deck curate submit`) sign in without a session, using only the saved token
 //! ([`Catalog::connect_stored`]).
@@ -148,7 +148,7 @@ impl Catalog {
     /// user to start `deck` once.
     pub async fn connect_stored(config: &Config) -> Result<Self> {
         let Some(client_id) = &config.client_id else {
-            bail!("client_id is missing from ~/.config/deck/config.toml");
+            bail!("client_id is missing from ~/.config/deck/keys.toml");
         };
         Self::new(Auth::App(Arc::new(AppAuth::stored(client_id).await?)))
     }

@@ -1,8 +1,9 @@
-//! Albums you have listened to in Deck (`~/.local/state/deck/listened.json`): a track counts
+//! Albums you have listened to in Deck (`~/.local/share/deck/listened.json`): a track counts
 //! once half of it has played, and an album is listened once half of its tracks have. A
 //! window shows it in Curated, so you know which suggestions you have already heard.
 //!
-//! The file is Deck's own state, like `picked.json`: a broken one is logged and replaced.
+//! The file is in Deck's data folder ([`crate::data`]), the same on every computer; it is
+//! Deck's own record, though, like `picked.json`: a broken one is logged and replaced.
 //! An album's track count is learnt whenever Deck fetches its tracks (to play it, queue it
 //! or pick it); until then it can't be listened.
 
@@ -12,7 +13,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config,
+    data,
     store::{read_json, save_json},
 };
 
@@ -75,7 +76,7 @@ pub struct ListenedFile {
 
 impl ListenedFile {
     pub fn default_path() -> Result<Self> {
-        Ok(Self::at(config::state_dir()?.join("listened.json")))
+        Ok(Self::at(data::path(data::LISTENED)?))
     }
 
     pub fn at(path: PathBuf) -> Self {

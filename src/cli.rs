@@ -1,6 +1,8 @@
 //! The command line: what `deck …` asks for ([`Mode`]) and the usage printed for a
 //! wrong one.
 
+use std::path::PathBuf;
+
 use crate::{genre_cli, now_playing};
 
 pub(super) const USAGE: &str = "usage: deck [tui | taste | curate | curate submit [--dry-run] | curate genres \
@@ -16,6 +18,7 @@ pub(super) const USAGE: &str = "usage: deck [tui | taste | curate | curate submi
                      | ctl search <query> | ctl save <file> | ctl restore <file> \
                      | status --json | search --json <query> | artist-albums --json <artist id> \
                      | album-tracks --json <album uri> | christmas --json \
+                     | merge <file name> <base|\"\"> <mine> <theirs> \
                      | --help | --version]";
 
 /// What the command line asks for.
@@ -53,6 +56,14 @@ pub(super) enum Mode {
     AlbumTracksJson(String),
     /// `deck christmas --json`: the Christmas list and whether it is the season (`christmas`).
     ChristmasJson,
+    /// `deck merge <name> <base> <mine> <theirs>`: a data file edited on two computers,
+    /// merged for a sync (`merge`). An empty base is none.
+    Merge {
+        name: String,
+        base: Option<PathBuf>,
+        mine: PathBuf,
+        theirs: PathBuf,
+    },
     /// `--help` / `-h`: usage to stdout.
     Help,
     /// `--version` / `-V`.
@@ -107,6 +118,12 @@ impl Mode {
                     .map(Self::Ctl)
                     .ok_or(USAGE)
             }
+            ["merge", name, base, mine, theirs] => Ok(Self::Merge {
+                name: (*name).to_owned(),
+                base: (!base.is_empty()).then(|| PathBuf::from(base)),
+                mine: PathBuf::from(mine),
+                theirs: PathBuf::from(theirs),
+            }),
             ["--help" | "-h"] => Ok(Self::Help),
             ["--version" | "-V"] => Ok(Self::Version),
             ["genre", ..] => Err(genre_cli::USAGE),
@@ -135,6 +152,16 @@ mod tests {
         assert_eq!(mode(&["status", "--json"]), Some(Mode::StatusJson));
         assert_eq!(mode(&["christmas", "--json"]), Some(Mode::ChristmasJson));
         assert_eq!(mode(&["status"]), None);
+        assert_eq!(
+            mode(&["merge", "shelf.json", "", "a", "b"]),
+            Some(Mode::Merge {
+                name: "shelf.json".to_owned(),
+                base: None,
+                mine: "a".into(),
+                theirs: "b".into(),
+            })
+        );
+        assert_eq!(mode(&["merge", "shelf.json", "a", "b"]), None);
         assert_eq!(
             mode(&["ctl", "like"]),
             Some(Mode::Ctl(now_playing::Control::Media(

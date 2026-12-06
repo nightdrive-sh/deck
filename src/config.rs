@@ -1,4 +1,5 @@
-//! Settings (`~/.config/deck/config.toml`) and directory paths.
+//! Settings (`~/.config/deck/config.toml`), the API keys beside them ([`keys`]) and
+//! directory paths.
 
 use std::{
     fs::DirBuilder,
@@ -9,6 +10,8 @@ use std::{
 use anyhow::{Context, Result, anyhow};
 use librespot_oauth::{OAuthClient, OAuthClientBuilder};
 use serde::Deserialize;
+
+pub mod keys;
 
 /// OAuth redirect address. Exactly this Redirect URI must be added to your own app's
 /// settings on developer.spotify.com.
@@ -28,7 +31,9 @@ pub fn oauth_client(client_id: &str, scopes: &[&str]) -> Result<OAuthClient> {
     )
 }
 
-/// An unknown key is an error, so a typo (`clientid`) does not go unnoticed.
+/// The settings, and the API keys from `keys.toml` ([`keys`]). `config.toml` may still
+/// hold the keys, as it did before `keys.toml`. An unknown key is an error, so a typo
+/// (`clientid`) does not go unnoticed.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -70,15 +75,21 @@ impl TryFrom<i64> for Bitrate {
 }
 
 impl Config {
-    /// Reads the settings. A missing file means the defaults.
+    /// Reads the settings and the keys. A missing file means the defaults.
     pub fn load() -> Result<Self> {
-        let path = config_dir()?.join("config.toml");
-        match std::fs::read_to_string(&path) {
+        Self::load_from(&config_dir()?)
+    }
+
+    fn load_from(dir: &std::path::Path) -> Result<Self> {
+        let path = dir.join("config.toml");
+        let mut config = match std::fs::read_to_string(&path) {
             Ok(text) => toml::from_str(&text)
-                .with_context(|| format!("config file {} is invalid", path.display())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e).with_context(|| format!("cannot open {}", path.display())),
-        }
+                .with_context(|| format!("config file {} is invalid", path.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => return Err(e).with_context(|| format!("cannot open {}", path.display())),
+        };
+        keys::apply(&mut config, dir)?;
+        Ok(config)
     }
 }
 
@@ -106,6 +117,13 @@ fn make_private_dir(dir: &std::path::Path) -> Result<()> {
         .create(dir)
         .and_then(|()| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)))
         .with_context(|| format!("cannot create {}", dir.display()))
+}
+
+/// Deck's data, the same on every computer you use it on: the shelf, Curated, the
+/// genres and what you have played (XDG's `XDG_DATA_HOME`). Nothing machine-specific or
+/// secret goes here, so the folder can be synced whole ([`crate::data`]).
+pub fn data_dir() -> Result<PathBuf> {
+    Ok(home()?.join(".local/share/deck"))
 }
 
 /// State that persists across restarts but is neither a setting nor a cache
