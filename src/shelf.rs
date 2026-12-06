@@ -91,9 +91,10 @@ impl Shelf {
         &self.albums
     }
 
-    /// Rereads the file before a change. If it has become broken, the error is
-    /// returned and the albums in memory stay as they were.
-    fn reload(&mut self) -> Result<()> {
+    /// Rereads the file, before a change or after another program (a sync) changed it. If
+    /// it has become broken, the error is returned and the albums in memory stay as they
+    /// were.
+    pub fn reload(&mut self) -> Result<()> {
         if let Some(path) = &self.path {
             self.albums = Self::load(path)?.albums;
         }

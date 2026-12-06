@@ -5,6 +5,10 @@ use anyhow::Result;
 use jiff::Timestamp;
 use tokio::sync::mpsc::UnboundedSender;
 
+mod watch;
+
+pub(super) use watch::{CHECK_EVERY, DataWatch};
+
 use crate::{
     app::{self, Action},
     catalog::Catalog,
@@ -33,6 +37,8 @@ pub(super) struct Deck {
     pub(super) listened: listened::ListenedFile,
     pub(super) history: history::HistoryFile,
     pub(super) results: UnboundedSender<app::Event>,
+    /// The data files another program may change while Deck is open.
+    pub(super) watch: DataWatch,
     /// macOS Now Playing; `None` elsewhere or if the helper process did not start.
     pub(super) media: Option<now_playing::Session>,
 }

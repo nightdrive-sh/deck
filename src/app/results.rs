@@ -162,11 +162,10 @@ impl State {
         }
     }
 
-    /// The shelf changed: an artist view whose last album was removed is closed, and
-    /// selections are kept within their lists.
+    /// The shelf changed (here, or in its file by another program): an artist view whose
+    /// last album was removed is closed, and selections are kept within their lists.
     pub(super) fn shelf_changed(&mut self, albums: Vec<Album>) {
         self.set_shelf(albums);
-        self.error = None;
         let shelf = &self.shelf;
         for view in &mut self.views {
             if let View::Artist(ArtistView {

@@ -328,3 +328,17 @@ fn other_keys_do_nothing() {
     assert!(app.keys(&[Char('x'), Ctrl('x'), Backspace]).is_empty());
     app.artist_view();
 }
+
+#[test]
+fn a_shelf_changed_by_a_sync_shows_and_keeps_the_error_line() {
+    let mut app = shelf_app();
+    app.state.error = Some("search failed: offline".into());
+    app.keys(&[Down, Enter]);
+    app.send(Event::ShelfReloaded(vec![
+        in_utero(),
+        ok_computer(),
+        colour(),
+    ]));
+    assert_eq!(app.artist_albums(), ["In Utero"]);
+    assert_eq!(app.state.error.as_deref(), Some("search failed: offline"));
+}

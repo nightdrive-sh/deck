@@ -17,7 +17,7 @@
 
 mod three_way;
 
-use std::{collections::BTreeMap, path::Path};
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
@@ -83,7 +83,18 @@ pub fn merge(name: &str, base: Option<&str>, mine: &str, theirs: &str) -> Result
                 serde_json::from_value(list(b, m, t, &items)?).context(NOT_DECKS)?;
             finish::<Vec<history::Played>>(serde_json::to_value(history::settle(played))?)
         }
-        _ => finish::<BTreeMap<String, listened::AlbumPlays>>(three_way::map(b, m, t, plays)),
+        _ => {
+            // Plays are never taken out: this side's and the other's together.
+            let read = |v: &Value| -> Result<listened::Listened> {
+                if v.is_null() {
+                    return Ok(listened::Listened::new());
+                }
+                serde_json::from_value(v.clone()).context(NOT_DECKS)
+            };
+            let mut all = read(m)?;
+            listened::absorb(&mut all, &read(t)?);
+            finish::<listened::Listened>(serde_json::to_value(all)?)
+        }
     }
 }
 
@@ -176,24 +187,6 @@ fn rejected_on_either(mine: &Value, theirs: &Value) -> Value {
         .any(|v| v["rejected"].as_bool() == Some(true));
     out["rejected"] = Value::Bool(rejected);
     out
-}
-
-/// One album's plays from both sides: every track that played, the track count once
-/// either side knows it, listened once either side says so.
-fn plays(mine: &Value, theirs: &Value) -> Value {
-    let mut played: Vec<Value> = mine["played"].as_array().cloned().unwrap_or_default();
-    for track in theirs["played"].as_array().into_iter().flatten() {
-        if !played.contains(track) {
-            played.push(track.clone());
-        }
-    }
-    let tracks = |v: &Value| v["tracks"].as_u64().unwrap_or_default();
-    let listened = |v: &Value| v["listened"].as_bool().unwrap_or_default();
-    serde_json::json!({
-        "tracks": tracks(mine).max(tracks(theirs)),
-        "played": played,
-        "listened": listened(mine) || listened(theirs),
-    })
 }
 
 #[cfg(test)]

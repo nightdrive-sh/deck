@@ -50,9 +50,8 @@ pub(super) fn list(
     Ok(merged.into_iter().map(|(_, item)| item).collect())
 }
 
-/// Merges three lists of `(key, value)`, as [`list`] does. An object's entries go through
-/// this too ([`map`]).
-pub(super) fn pairs(
+/// Merges three lists of `(key, value)`, as [`list`] does.
+fn pairs(
     base: &[(String, Value)],
     mine: &[(String, Value)],
     theirs: &[(String, Value)],
@@ -90,19 +89,6 @@ pub(super) fn pairs(
         }
     }
     out
-}
-
-/// Merges three JSON objects entry by entry. Anything but an object (a missing base) is
-/// empty.
-pub(super) fn map(base: &Value, mine: &Value, theirs: &Value, both: Both) -> Value {
-    let entries = |value: &Value| -> Vec<(String, Value)> {
-        value
-            .as_object()
-            .map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-            .unwrap_or_default()
-    };
-    let merged = pairs(&entries(base), &entries(mine), &entries(theirs), both);
-    Value::Object(merged.into_iter().collect())
 }
 
 fn pick(base: Option<&Value>, mine: &Value, theirs: &Value, both: Both) -> Value {

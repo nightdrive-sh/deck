@@ -68,6 +68,28 @@ pub fn played(listened: &mut Listened, album: &str, track: &str) -> bool {
     true
 }
 
+/// Adds `other`'s plays to `listened` (another computer's, through a sync): every track
+/// played on either, the larger track count, listened once either says so. Plays are never
+/// taken out, so this is all it takes to put two computers' together. Returns whether
+/// `listened` changed.
+pub fn absorb(listened: &mut Listened, other: &Listened) -> bool {
+    let mut changed = false;
+    for (album, theirs) in other {
+        let plays = listened.entry(album.clone()).or_default();
+        let before = plays.clone();
+        for track in &theirs.played {
+            if !plays.played.contains(track) {
+                plays.played.push(track.clone());
+            }
+        }
+        plays.tracks = plays.tracks.max(theirs.tracks);
+        plays.listened |= theirs.listened;
+        plays.update();
+        changed |= *plays != before;
+    }
+    changed
+}
+
 /// `listened.json`.
 #[derive(Debug, Clone)]
 pub struct ListenedFile {
@@ -94,14 +116,41 @@ impl ListenedFile {
         }
     }
 
-    pub fn save(&self, listened: &Listened) -> Result<()> {
-        save_json(&self.path, listened)
+    /// Saves Deck's plays together with those the file has that Deck hasn't seen yet
+    /// (another computer's, synced in meanwhile), so they are never written over. Returns
+    /// the plays saved when they are more than `listened`.
+    pub fn save(&self, listened: &Listened) -> Result<Option<Listened>> {
+        let mut all = listened.clone();
+        let more = absorb(&mut all, &self.load());
+        save_json(&self.path, &all)?;
+        Ok(more.then_some(all))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_keeps_the_plays_another_computer_put_in_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = ListenedFile::at(dir.path().join("listened.json"));
+        let mut theirs = Listened::new();
+        played(&mut theirs, "a", "t2");
+        learn_length(&mut theirs, "a", 4);
+        played(&mut theirs, "b", "t9");
+        file.save(&theirs).unwrap();
+
+        let mut mine = Listened::new();
+        played(&mut mine, "a", "t1");
+        let saved = file.save(&mine).unwrap().expect("the file had more");
+        assert_eq!(saved, file.load());
+        assert_eq!(saved["a"].played, ["t1", "t2"]);
+        assert!(saved["a"].listened, "two of four tracks");
+        assert!(saved.contains_key("b"));
+        // Nothing more in the file now.
+        assert_eq!(file.save(&saved).unwrap(), None);
+    }
 
     #[test]
     fn half_the_tracks_make_an_album_listened() {

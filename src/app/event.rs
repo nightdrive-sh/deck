@@ -116,6 +116,8 @@ pub enum Event {
     },
     /// The shelf's albums after a successful add or removal.
     ShelfChanged(Vec<Album>),
+    /// The shelf's albums after another program (a sync) changed its file.
+    ShelfReloaded(Vec<Album>),
     /// Result of `Action::LoadLists`: the Curated list, `None` when there is no file.
     ListsLoaded(Result<Option<AlbumList>, String>),
     /// The Curated list after a successful rejection (`Action::RejectCurated`).
@@ -137,6 +139,11 @@ pub enum Event {
     RadioAlbum(Result<Album, String>),
     /// Favourite genres (ids) after a successful add or removal.
     FavoritesChanged(Vec<String>),
+    /// Favourite genres (ids) after another program (a sync) changed their file.
+    FavoritesReloaded(Vec<String>),
+    /// The listened albums' file had plays Deck hadn't seen: another computer's, through a
+    /// sync. They are added to Deck's own.
+    ListenedReloaded(crate::listened::Listened),
     /// Result of `Action::CheckLiked`: liked or not, in the same order.
     LikedChecked {
         uris: Vec<String>,

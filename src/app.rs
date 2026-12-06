@@ -484,6 +484,11 @@ impl State {
                 Vec::new()
             }
             Event::ShelfChanged(albums) => {
+                self.error = None;
+                self.shelf_changed(albums);
+                Vec::new()
+            }
+            Event::ShelfReloaded(albums) => {
                 self.shelf_changed(albums);
                 Vec::new()
             }
@@ -520,6 +525,16 @@ impl State {
             Event::FavoritesChanged(ids) => {
                 self.error = None;
                 self.set_lists(|state| state.favorites = ids);
+                Vec::new()
+            }
+            Event::FavoritesReloaded(ids) => {
+                self.set_lists(|state| state.favorites = ids);
+                Vec::new()
+            }
+            Event::ListenedReloaded(other) => {
+                // Not dirty: the file has all of it, and what Deck had before is saved as
+                // it was (or is dirty already).
+                listened::absorb(&mut self.listened, &other);
                 Vec::new()
             }
             Event::LikedChecked { uris, result } => {

@@ -17,7 +17,7 @@ use crate::{
     app::{self, Action, Key, State},
     catalog::Catalog,
     config::Config,
-    deck::{Deck, curated_list, favorite_ids},
+    deck::{CHECK_EVERY, DataWatch, Deck, curated_list, favorite_ids},
     genres::{self, Favorites, MyGenres},
     history, listened,
     lists::CuratedFiles,
@@ -109,6 +109,7 @@ pub(super) async fn run(headless: bool) -> Result<()> {
         listened,
         history: history::HistoryFile::default_path()?,
         results,
+        watch: DataWatch::new()?,
         media,
     };
     for action in restore {
@@ -145,6 +146,8 @@ async fn event_loop(
     let mut quit = quit_signals(terminal.is_none())?;
     let mut tick = tokio::time::interval(TICK);
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut data_check = tokio::time::interval(CHECK_EVERY);
+    data_check.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut error = None;
 
     loop {
@@ -167,6 +170,11 @@ async fn event_loop(
             Some(event) = results.recv() => event,
             Some(()) = quit.recv() => app::Event::Quit,
             _ = tick.tick() => app::Event::Tick,
+            _ = data_check.tick() => {
+                // What changed comes back as events through `results`.
+                deck.check_data();
+                continue;
+            }
         };
         let now = Instant::now();
         for action in state.update(event, now) {
@@ -181,10 +189,15 @@ async fn event_loop(
         {
             log::warn!("{e:#}");
         }
-        if let Some(listened) = state.listened_changed()
-            && let Err(e) = deck.listened.save(listened)
-        {
-            log::warn!("{e:#}");
+        if let Some(listened) = state.listened_changed() {
+            match deck.listened.save(listened) {
+                // The file had plays Deck hadn't seen (another computer's, through a sync).
+                Ok(Some(more)) => {
+                    let _ = deck.results.send(app::Event::ListenedReloaded(more));
+                }
+                Ok(None) => {}
+                Err(e) => log::warn!("{e:#}"),
+            }
         }
         if state.playback_changed() {
             deck.save_playback(state.playback(now));

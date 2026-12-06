@@ -90,9 +90,9 @@ impl Favorites {
     }
 
     /// Rereads the file before a change, so that edits made by hand while Deck is open
-    /// are kept. If it has become broken, the error is returned and the favourites in
-    /// memory stay as they were.
-    fn reload(&mut self) -> Result<()> {
+    /// are kept, and after another program (a sync) changed it. If it has become broken,
+    /// the error is returned and the favourites in memory stay as they were.
+    pub fn reload(&mut self) -> Result<()> {
         if let Some(path) = &self.path {
             self.ids = Self::load(path)?.ids;
         }

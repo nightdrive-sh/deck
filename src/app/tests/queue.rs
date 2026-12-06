@@ -514,3 +514,19 @@ fn player_keys_in_queue_view() {
     assert_eq!(app.key(Right), [play_track("Come As You Are")]);
     assert_eq!(app.key(Char('q')), [Action::Quit]);
 }
+
+#[test]
+fn plays_synced_from_another_computer_join_deck_s_own() {
+    let mut app = nevermind_playing(0);
+    app.state.listened_changed();
+    let mut other = crate::listened::Listened::new();
+    crate::listened::played(&mut other, "spotify:album:nevermind", "spotify:track:other");
+    crate::listened::played(&mut other, "spotify:album:bleach", "spotify:track:b");
+    app.send(Event::ListenedReloaded(other));
+    let nevermind = &app.state.listened["spotify:album:nevermind"];
+    assert_eq!(nevermind.tracks, 4);
+    assert_eq!(nevermind.played, ["spotify:track:other"]);
+    assert!(app.state.listened.contains_key("spotify:album:bleach"));
+    // The file already has them: nothing to save.
+    assert!(app.state.listened_changed().is_none());
+}
