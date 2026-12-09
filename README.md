@@ -509,9 +509,11 @@ genres is kept, the newer Curated list wins and albums rejected on either side s
 and every play from both is kept. A file it can't merge is an error (exit status 1).
 [Nightdrive](https://github.com/nightdrive-sh/nightdrive)'s Hub syncs the folder this way.
 
-Older Decks kept these files in `~/.config/deck/` and `~/.local/state/deck/`. Deck moves
-them to `~/.local/share/deck/` when it starts (a file already there is kept, and the old
-one left as it was).
+Older Decks kept these files in `~/.config/deck/` and `~/.local/state/deck/`. Deck copies
+them to `~/.local/share/deck/` when it starts and leaves the old files where they are, so
+an older Deck sharing those folders through another sync keeps its data (a file already in
+`~/.local/share/deck/` is kept; once you no longer use an older Deck, you can delete the
+old copies).
 
 ## Troubleshooting
 

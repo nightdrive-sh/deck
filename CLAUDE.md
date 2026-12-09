@@ -53,7 +53,7 @@ and push that: COPR builds the new package, and Nightdrive's System update insta
   player events, calls `State::update` and draws; `deck` (`Deck`) carries out each
   `Action` (often in a tokio task that sends the result back as an `Event`); `logging` is
   the log file and stderr sent to it while the UI is open. Every command but `deck merge`
-  and the ones answered before tokio first moves old data files (`data::move_old`).
+  and the ones answered before tokio first copies old data files (`data::move_old`).
   `src/deck/watch.rs` notices the data files another program (a sync) changed while
   Deck is open, by their times and sizes every two seconds, and reads them again.
 - **`ui`**: draws the state with ratatui. No logic: decisions belong in `app`. `src/ui.rs`
@@ -84,7 +84,7 @@ re-exported, and its tests in `src/<module>/tests.rs` or, by topic, `tests/`):
 | `instance` | One Deck at a time on Linux: the lock `$XDG_RUNTIME_DIR/deck/deck.lock`, held from the start |
 | `sink` | The ALSA output on Linux, whose stop gives up on a device that never finishes playing out (PipeWire) |
 | `config` | `~/.config/deck/config.toml` (settings), directory paths and the shared OAuth client; the API keys in `keys.toml` (0600, moved there from `config.toml`) in `src/config/keys.rs` |
-| `data` | The data folder `~/.local/share/deck` (shelf, Curated, genres, history, listened): only what is the same on every computer, so a sync can carry it whole; moves the files from their old places on start |
+| `data` | The data folder `~/.local/share/deck` (shelf, Curated, genres, history, listened): only what is the same on every computer, so a sync can carry it whole; copies the files from their old places on start, never removing them (another sync may share the old folder) |
 | `merge` | `deck merge NAME BASE MINE THEIRS`: a data file edited on two computers merged for a sync (Nightdrive's Hub calls it); the keyed three-way merge in `src/merge/three_way.rs` |
 | `rate_limit` | Spotify's 429 block shared by all Deck processes (`~/.cache/deck/rate-limit.json`) |
 | `store` | Atomic JSON read and write shared by the modules that keep files |

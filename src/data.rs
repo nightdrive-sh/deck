@@ -4,8 +4,12 @@
 //! computers). Deck works the same without any sync: these are plain local files.
 //!
 //! Older Decks kept these files in `~/.config/deck` (beside the settings and keys) and
-//! `~/.local/state/deck`. [`move_old`] moves each one here, once, when the new place has
-//! none yet; a file already here is never replaced, and its old copy is left alone.
+//! `~/.local/state/deck`. [`move_old`] copies each one here, once, when the new place has
+//! none yet; a file already here is never replaced. The old file is never removed: the
+//! old folder may itself be synced by something else (a cloud folder linked to
+//! `~/.config/deck`), and there removing it would delete it on every other computer,
+//! emptying the shelf of one still on an older Deck. A stale old copy does no harm: the
+//! data folder already has the file, so it is not copied again.
 
 use std::{
     fs,
@@ -45,8 +49,8 @@ pub fn path(name: &str) -> Result<PathBuf> {
     Ok(config::data_dir()?.join(name))
 }
 
-/// Makes the data folder and moves the data files into it from where older Decks kept
-/// them. Cheap when there is nothing to move (a few `stat`s), so every command that reads
+/// Makes the data folder and copies the data files into it from where older Decks kept
+/// them, leaving the old files where they are. Cheap when there is nothing to copy (a few `stat`s), so every command that reads
 /// the data calls it first. The folder is made even when empty: a sync takes its being
 /// there to mean this Deck reads it, so the data of an older Deck is never left behind.
 pub fn move_old() -> Result<()> {
@@ -62,26 +66,20 @@ fn move_from(old_dir: &Path, data: &Path, names: &[&str]) -> Result<()> {
         if new.exists() || !old.is_file() {
             continue;
         }
-        move_file(&old, &new)
-            .with_context(|| format!("cannot move {} to {}", old.display(), new.display()))?;
-        log::info!("moved {} to {}", old.display(), new.display());
+        copy_file(&old, &new)
+            .with_context(|| format!("cannot copy {} to {}", old.display(), new.display()))?;
+        log::info!("copied {} to {}", old.display(), new.display());
     }
     Ok(())
 }
 
-/// A rename, or across file systems a copy (written atomically) and the old one removed.
-fn move_file(old: &Path, new: &Path) -> std::io::Result<()> {
+/// Copies `old` to `new` atomically and leaves `old` alone: never a rename, which in a
+/// folder another sync carries would be a deletion on every other computer.
+fn copy_file(old: &Path, new: &Path) -> std::io::Result<()> {
     if let Some(dir) = new.parent() {
         fs::create_dir_all(dir)?;
     }
-    match fs::rename(old, new) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
-            write_atomic(new, &fs::read(old)?)?;
-            fs::remove_file(old)
-        }
-        Err(e) => Err(e),
-    }
+    write_atomic(new, &fs::read(old)?)
 }
 
 #[cfg(test)]
@@ -89,7 +87,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn old_files_move_and_others_stay() {
+    fn old_files_are_copied_and_left_in_place() {
         let tmp = tempfile::tempdir().unwrap();
         let (old, data) = (tmp.path().join("config"), tmp.path().join("share/deck"));
         fs::create_dir(&old).unwrap();
@@ -97,7 +95,7 @@ mod tests {
         fs::write(old.join("config.toml"), "bitrate = 320").unwrap();
         move_from(&old, &data, FROM_CONFIG).unwrap();
         assert_eq!(fs::read_to_string(data.join(SHELF)).unwrap(), "[1]");
-        assert!(!old.join(SHELF).exists());
+        assert_eq!(fs::read_to_string(old.join(SHELF)).unwrap(), "[1]");
         assert!(old.join("config.toml").exists());
         assert!(!data.join(CURATED).exists());
     }
@@ -113,6 +111,26 @@ mod tests {
         move_from(&old, &data, FROM_STATE).unwrap();
         assert_eq!(fs::read_to_string(data.join(HISTORY)).unwrap(), "new");
         assert_eq!(fs::read_to_string(old.join(HISTORY)).unwrap(), "old");
+    }
+
+    /// Two computers share the old folder (a cloud folder linked to `~/.config/deck`):
+    /// the first to start the new Deck must leave the full shelf there for the second,
+    /// and the second, whose data folder may be empty, takes nothing away from it.
+    #[test]
+    fn a_shared_old_folder_keeps_its_files_for_the_other_computer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let shared = tmp.path().join("cloud");
+        let (first, second) = (tmp.path().join("first"), tmp.path().join("second"));
+        fs::create_dir(&shared).unwrap();
+        fs::write(shared.join(SHELF), "[1,2,3]").unwrap();
+        fs::write(shared.join(CURATED), "{}").unwrap();
+        move_from(&shared, &first, FROM_CONFIG).unwrap();
+        fs::create_dir(&second).unwrap();
+        move_from(&shared, &second, FROM_CONFIG).unwrap();
+        for dir in [&shared, &first, &second] {
+            assert_eq!(fs::read_to_string(dir.join(SHELF)).unwrap(), "[1,2,3]");
+            assert_eq!(fs::read_to_string(dir.join(CURATED)).unwrap(), "{}");
+        }
     }
 
     #[test]
