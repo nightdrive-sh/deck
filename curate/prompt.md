@@ -12,21 +12,14 @@ in the current directory, Read and WebSearch.
 
 1. **Read the taste profile.** Run `deck taste`. It prints about 200 kB of JSON; if the
    output is saved to a file, read the whole file (in parts if it is too long for one
-   read) before you choose anything. Last.fm is optional: without it, `lastfm` is
-   missing, and the taste comes from `notes`, `shelf`, `played_in_deck` and `history`.
+   read) before you choose anything. The taste comes from `notes`, `shelf`,
+   `played_in_deck` and `history`.
    - `notes`: what they have written about the music they like, in their own words (it
      may be missing). Take it seriously: it can name favourites, moods, eras or what
      they want more of.
    - `played_in_deck`: the albums they have played in Deck in the last 30 days, newest
-     first, as "Artist – Album". Without Last.fm these count as listened: never suggest
-     one.
-   - `lastfm.top_artists.overall` (200), `3year` (100) and `12month` (100): their most
-     played artists with play counts. The 3-year and 12-month lists show where their
-     taste is now; `overall` reaches much further back.
-   - `lastfm.top_albums`: their most played albums of all time.
-   - `lastfm.listened`: every album they have played at least 3 times, as
-     "Artist – Album", most played first. They know these already: never suggest one
-     (it would be rejected as `listened`).
+     first, as "Artist – Album". These count as listened: never suggest one. They also
+     show where their taste is now.
    - `shelf`: the albums they have collected by hand in Deck. These are the records they
      value most.
    - `not_on_spotify`: candidates of earlier runs that were not found on Spotify, as
@@ -71,8 +64,7 @@ in the current directory, Read and WebSearch.
        half a year, so the same title is not searched again.
      - `on_shelf`: already on their shelf.
      - `suggested_before`: suggested in an earlier round.
-     - `listened`: at least 3 plays on Last.fm (without Last.fm: played in Deck lately),
-       so they know it.
+     - `listened`: played in Deck lately, or listened to in Deck before, so they know it.
      - `duplicate`: the same album twice in your list.
      - `not_checked`: not looked up, because the day's Spotify searches are used up.
 

@@ -16,6 +16,7 @@ fn read(dir: &Path, name: &str) -> String {
 
 #[test]
 fn keys_come_from_keys_toml_and_settings_from_config_toml() {
+    // The Last.fm lines of an older Deck are ignored and left alone.
     let dir = tempfile::tempdir().unwrap();
     write(
         dir.path(),
@@ -29,8 +30,6 @@ fn keys_come_from_keys_toml_and_settings_from_config_toml() {
     );
     let config = Config::load_from(dir.path()).unwrap();
     assert_eq!(config.client_id.as_deref(), Some("abc"));
-    assert_eq!(config.lastfm_api_key.as_deref(), Some("key"));
-    assert_eq!(config.lastfm_user.as_deref(), Some("me"));
     assert_eq!(config.bitrate, super::super::Bitrate::Kbps320);
     assert_eq!(
         read(dir.path(), "config.toml"),
@@ -45,15 +44,15 @@ fn keys_in_config_toml_move_to_keys_toml_and_the_rest_stays_as_it_was() {
     write(dir.path(), "config.toml", old);
     let config = Config::load_from(dir.path()).unwrap();
     assert_eq!(config.client_id.as_deref(), Some("abc"));
-    assert_eq!(config.lastfm_api_key.as_deref(), Some("key"));
 
+    // The old Last.fm lines are ignored, not moved.
     assert_eq!(
         read(dir.path(), "config.toml"),
-        "# my settings\nbitrate = 320 # loud\nlastfm_user = \"me\"\n"
+        "# my settings\nbitrate = 320 # loud\n  lastfm_api_key=\"key\"\nlastfm_user = \"me\"\n"
     );
     let keys: Keys = toml::from_str(&read(dir.path(), FILE)).unwrap();
     assert_eq!(keys.client_id.as_deref(), Some("abc"));
-    assert_eq!(keys.lastfm_api_key.as_deref(), Some("key"));
+    assert!(!read(dir.path(), FILE).contains("lastfm"));
     assert_eq!(mode(&dir.path().join(FILE)), 0o600);
 
     // A second start finds nothing to move and reads the same.
@@ -76,11 +75,12 @@ fn a_key_added_to_config_toml_later_replaces_keys_tomls() {
     );
     let config = Config::load_from(dir.path()).unwrap();
     assert_eq!(config.client_id.as_deref(), Some("new"));
-    assert_eq!(config.lastfm_api_key.as_deref(), Some("key"));
     assert_eq!(read(dir.path(), "config.toml"), "bitrate = 96\n");
-    let keys: Keys = toml::from_str(&read(dir.path(), FILE)).unwrap();
-    assert_eq!(keys.client_id.as_deref(), Some("new"));
-    assert_eq!(keys.lastfm_api_key.as_deref(), Some("key"));
+    // Written again, keys.toml drops the old Last.fm key.
+    assert_eq!(
+        read(dir.path(), FILE),
+        format!("{HEADER}client_id = \"new\"\n")
+    );
 }
 
 #[test]

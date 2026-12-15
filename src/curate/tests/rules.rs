@@ -107,20 +107,51 @@ fn suggested_before_by_uri_or_name() {
 }
 
 #[test]
-fn listened_needs_three_plays() {
-    let listened = |plays| TopAlbum {
-        artist: "Gene Clark".to_owned(),
-        album: "No Other".to_owned(),
-        plays,
-    };
+fn played_in_deck_is_listened() {
+    // By name, or by the album Spotify finds under another name.
+    let by_name = [played("Gene Clark", "No Other")];
     assert_eq!(
-        reasons(&check_one(no_other(), &[], &[], &[listened(3)])),
+        reasons(&check_one(no_other(), &[], &[], &by_name)),
         [Rejection::Listened]
     );
-    assert!(
-        check_one(no_other(), &[], &[], &[listened(2)])
-            .rejected
-            .is_empty()
+    let by_uri = [Played {
+        uri: "spotify:album:noother".to_owned(),
+        ..played("Gene Clark", "No Other (Remastered 2003)")
+    }];
+    assert_eq!(
+        reasons(&check_one(no_other(), &[], &[], &by_uri)),
+        [Rejection::Listened]
+    );
+    let other = [played("Gene Clark", "White Light")];
+    assert!(check_one(no_other(), &[], &[], &other).rejected.is_empty());
+}
+
+#[test]
+fn listened_in_deck_matches_by_uri_only() {
+    let listened = crate::listened::Listened::from([
+        (
+            "spotify:album:noother".to_owned(),
+            crate::listened::AlbumPlays {
+                tracks: 8,
+                played: vec![],
+                listened: true,
+            },
+        ),
+        (
+            "spotify:album:half".to_owned(),
+            crate::listened::AlbumPlays::default(),
+        ),
+    ]);
+    let listened = listened_in_deck(&listened);
+    assert_eq!(listened.len(), 1);
+    // Not known by name before the search, but rejected once Spotify finds it.
+    assert_eq!(
+        known(&candidate("Gene Clark", "No Other"), &[], &[], &listened),
+        None
+    );
+    assert_eq!(
+        reasons(&check_one(no_other(), &[], &[], &listened)),
+        [Rejection::Listened]
     );
 }
 
@@ -148,11 +179,7 @@ fn first_matching_rule_wins() {
         no_other(),
         &[album("noother", "Gene Clark", "No Other", None)],
         &[history("spotify:album:noother", "Gene Clark", "No Other")],
-        &[TopAlbum {
-            artist: "Gene Clark".to_owned(),
-            album: "No Other".to_owned(),
-            plays: 10,
-        }],
+        &[played("Gene Clark", "No Other")],
     );
     assert_eq!(reasons(&report), [Rejection::OnShelf]);
 }

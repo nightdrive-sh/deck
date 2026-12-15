@@ -1,8 +1,7 @@
-//! API keys (`~/.config/deck/keys.toml`): your own Spotify app's Client ID and the Last.fm
-//! API key, kept apart from the settings in `config.toml` so that the settings can be
+//! API keys (`~/.config/deck/keys.toml`): your own Spotify app's Client ID, kept apart from the settings in `config.toml` so that the settings can be
 //! shared between computers and the keys never are. The file is the owner's only (0600).
 //!
-//! Older Decks kept the keys in `config.toml`, and older setup steps still add them there.
+//! Older Decks kept the key in `config.toml`, and older setup steps still add them there.
 //! They are read from there, and moved at every start: written to `keys.toml` and their
 //! lines taken out of `config.toml`, the rest of it (its comments too) as it was. A key
 //! found in `config.toml` was put there after the last move, so it is the newer one and
@@ -15,7 +14,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::IgnoredAny};
 
 use super::Config;
 use crate::store::{write_atomic, write_private};
@@ -25,19 +24,15 @@ pub const FILE: &str = "keys.toml";
 const HEADER: &str = "# Deck's API keys. Keep this file to yourself: don't share or sync it.\n";
 
 /// An unknown key is an error, as in `config.toml`.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Keys {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lastfm_api_key: Option<String>,
-}
-
-impl Keys {
-    fn is_empty(&self) -> bool {
-        self.client_id.is_none() && self.lastfm_api_key.is_none()
-    }
+    /// The Last.fm key Deck no longer uses: ignored, and left out when the file is
+    /// written again.
+    #[serde(default, rename = "lastfm_api_key", skip_serializing)]
+    _old_key: IgnoredAny,
 }
 
 /// Puts the keys into the settings read from `config.toml` in `dir`, moving those still in
@@ -45,18 +40,13 @@ impl Keys {
 pub fn apply(config: &mut Config, dir: &Path) -> Result<()> {
     let path = dir.join(FILE);
     let mut keys = load(&path)?;
-    let old = Keys {
-        client_id: config.client_id.clone(),
-        lastfm_api_key: config.lastfm_api_key.clone(),
-    };
-    if !old.is_empty() {
-        match move_keys(dir, &keys, &old) {
+    if let Some(old) = &config.client_id {
+        match move_key(dir, &keys, old) {
             Ok(moved) => keys = moved,
-            Err(e) => log::warn!("could not move the keys out of config.toml: {e:#}"),
+            Err(e) => log::warn!("could not move the key out of config.toml: {e:#}"),
         }
     }
-    config.client_id = old.client_id.or(keys.client_id);
-    config.lastfm_api_key = old.lastfm_api_key.or(keys.lastfm_api_key);
+    config.client_id = config.client_id.take().or(keys.client_id);
     Ok(())
 }
 
@@ -79,28 +69,21 @@ fn restrict(path: &Path) {
     }
 }
 
-/// Moves the keys found in `config.toml` (`old`) to `keys.toml`, over what it had for them.
-/// They leave `config.toml` only once `keys.toml` is saved. Returns the keys in `keys.toml`.
-fn move_keys(dir: &Path, keys: &Keys, old: &Keys) -> Result<Keys> {
+/// Moves the Client ID found in `config.toml` (`old`) to `keys.toml`, over what it had.
+/// It leaves `config.toml` only once `keys.toml` is saved. Returns the keys in `keys.toml`.
+fn move_key(dir: &Path, keys: &Keys, old: &str) -> Result<Keys> {
     let merged = Keys {
-        client_id: old.client_id.clone().or(keys.client_id.clone()),
-        lastfm_api_key: old.lastfm_api_key.clone().or(keys.lastfm_api_key.clone()),
+        client_id: Some(old.to_owned()),
+        ..Keys::default()
     };
     let path = dir.join(FILE);
-    if merged != *keys {
+    if merged.client_id != keys.client_id {
         let text = format!("{HEADER}{}", toml::to_string(&merged)?);
         write_private(&path, text.as_bytes())
             .with_context(|| format!("cannot save {}", path.display()))?;
     }
-    let mut moved = Vec::new();
-    if old.client_id.is_some() {
-        moved.push("client_id");
-    }
-    if old.lastfm_api_key.is_some() {
-        moved.push("lastfm_api_key");
-    }
-    strip_config(&config_path(dir), &moved)?;
-    log::info!("moved {} from config.toml to {FILE}", moved.join(" and "));
+    strip_config(&config_path(dir))?;
+    log::info!("moved client_id from config.toml to {FILE}");
     Ok(merged)
 }
 
@@ -108,25 +91,20 @@ fn config_path(dir: &Path) -> PathBuf {
     dir.join("config.toml")
 }
 
-/// Takes the lines of `names` out of `config.toml`. The result must read as the same
-/// settings without those keys, or the file is left as it is (a key written over several
-/// lines, say).
-fn strip_config(path: &Path, names: &[&str]) -> Result<()> {
+/// Takes the `client_id` line out of `config.toml`. The result must read as the same
+/// settings without it, or the file is left as it is (a key written over several lines,
+/// say).
+fn strip_config(path: &Path) -> Result<()> {
     let text =
         std::fs::read_to_string(path).with_context(|| format!("cannot open {}", path.display()))?;
     let kept: String = text
         .split_inclusive('\n')
-        .filter(|line| !names.iter().any(|name| sets(line, name)))
+        .filter(|line| !sets(line, "client_id"))
         .collect();
     let before: Config = toml::from_str(&text)?;
     let after: Config = toml::from_str(&kept)
         .with_context(|| format!("{} would not read without the keys", path.display()))?;
-    let same = after.lastfm_user == before.lastfm_user
-        && after.bitrate == before.bitrate
-        && names.iter().all(|name| match *name {
-            "client_id" => after.client_id.is_none(),
-            _ => after.lastfm_api_key.is_none(),
-        });
+    let same = after.bitrate == before.bitrate && after.client_id.is_none();
     anyhow::ensure!(
         same,
         "{} has its keys in a form Deck can't take out",

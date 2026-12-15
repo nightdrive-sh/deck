@@ -42,11 +42,7 @@ async fn known_candidates_are_not_searched() {
     assert_eq!(searched, 1);
     assert_eq!(hits, [Some(no_other()), None]);
 
-    let listened = [TopAlbum {
-        artist: "Ultra Bra".to_owned(),
-        album: "Kroketti".to_owned(),
-        plays: 5,
-    }];
+    let listened = [played("Ultra Bra", "Kroketti")];
     let (report, _) = check(&candidates, &hits, &[], &[], &listened);
     assert_eq!(report.accepted.len(), 1);
     assert_eq!(reasons(&report), [Rejection::Listened]);

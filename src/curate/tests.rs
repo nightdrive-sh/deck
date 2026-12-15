@@ -47,7 +47,7 @@ fn check_one(
     hit: Vec<FoundAlbum>,
     shelf: &[Album],
     history: &[HistoryEntry],
-    listened: &[TopAlbum],
+    listened: &[Played],
 ) -> Report {
     check(
         &[candidate("Gene Clark", "No Other")],
@@ -68,6 +68,16 @@ fn no_other() -> Vec<FoundAlbum> {
 }
 
 const NOW: u64 = 1_800_000_000;
+
+/// An album played in Deck: listened.
+fn played(artist: &str, name: &str) -> Played {
+    Played {
+        uri: format!("spotify:album:played-{name}"),
+        name: name.to_owned(),
+        artist: artist.to_owned(),
+        at: NOW,
+    }
+}
 
 mod rules;
 mod searches;

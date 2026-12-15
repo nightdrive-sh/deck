@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow};
 use librespot_oauth::{OAuthClient, OAuthClientBuilder};
-use serde::Deserialize;
+use serde::{Deserialize, de::IgnoredAny};
 
 pub mod keys;
 
@@ -40,11 +40,12 @@ pub struct Config {
     /// Client ID of your own Spotify app for Web API calls. Without it the
     /// librespot session token is used, which Spotify rate-limits (429).
     pub client_id: Option<String>,
-    /// Last.fm API key for curation (`deck taste`, `deck curate submit`).
-    pub lastfm_api_key: Option<String>,
-    /// Last.fm user whose listening history is the taste data for curation. Required,
-    /// like `lastfm_api_key`, whenever Last.fm is needed.
-    pub lastfm_user: Option<String>,
+    /// Settings Deck no longer uses (its Last.fm key and user), ignored so that an older
+    /// config still reads.
+    #[serde(default, rename = "lastfm_api_key")]
+    _old_key: IgnoredAny,
+    #[serde(default, rename = "lastfm_user")]
+    _old_user: IgnoredAny,
     /// Audio quality of playback.
     #[serde(default)]
     pub bitrate: Bitrate,
@@ -143,12 +144,18 @@ mod tests {
 
     #[test]
     fn config_keys_are_read() {
+        let config: Config = toml::from_str("client_id = \"abc\"\nbitrate = 320\n").unwrap();
+        assert_eq!(config.client_id.as_deref(), Some("abc"));
+        assert_eq!(config.bitrate, Bitrate::Kbps320);
+        assert!(toml::from_str::<Config>("clientid = \"abc\"\n").is_err());
+    }
+
+    #[test]
+    fn old_lastfm_settings_are_ignored() {
         let config: Config =
             toml::from_str("client_id = \"abc\"\nlastfm_api_key = \"key\"\nlastfm_user = \"me\"\n")
                 .unwrap();
         assert_eq!(config.client_id.as_deref(), Some("abc"));
-        assert_eq!(config.lastfm_api_key.as_deref(), Some("key"));
-        assert_eq!(config.lastfm_user.as_deref(), Some("me"));
     }
 
     #[test]

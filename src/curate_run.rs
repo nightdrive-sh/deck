@@ -85,6 +85,9 @@ fn run_claude(cache: &Path, log: &Log) -> Result<()> {
 
     let stdout = child.stdout.take().context("no stdout from claude")?;
     let stderr = child.stderr.take().context("no stderr from claude")?;
+    // The last error of a Deck command Claude ran: why the list was not made, if it
+    // wasn't (Claude stops when `deck taste` fails, say).
+    let mut why = None;
     std::thread::scope(|scope| {
         // Claude's own error messages go to the log as they are.
         scope.spawn(|| {
@@ -93,6 +96,9 @@ fn run_claude(cache: &Path, log: &Log) -> Result<()> {
             }
         });
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(error) = deck_error(&line) {
+                why = Some(error);
+            }
             for message in describe(&line) {
                 log.line(&message);
             }
@@ -109,7 +115,10 @@ fn run_claude(cache: &Path, log: &Log) -> Result<()> {
             ));
             Ok(())
         }
-        _ => bail!("claude {status}, the list was not updated and the previous list stays"),
+        _ => match why {
+            Some(why) => bail!("the list was not made ({why}), the previous list stays"),
+            None => bail!("claude {status}, the list was not made and the previous list stays"),
+        },
     }
 }
 
@@ -284,11 +293,7 @@ fn describe_assistant(content: &Value) -> Option<String> {
 }
 
 fn describe_result(content: &Value) -> String {
-    let output = match &content["content"] {
-        Value::String(text) => text.clone(),
-        Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect(),
-        _ => String::new(),
-    };
+    let output = result_text(content);
     if content["is_error"] == true {
         return format!("  ! {}", truncate(&output, 300));
     }
@@ -296,6 +301,34 @@ fn describe_result(content: &Value) -> String {
         Some(report) => describe_report(&report),
         None => format!("  ok ({} chars)", output.chars().count()),
     }
+}
+
+fn result_text(content: &Value) -> String {
+    match &content["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect(),
+        _ => String::new(),
+    }
+}
+
+/// A Deck command's error in a line of Claude's output: the last `deck: …` line of a
+/// failed tool result, without the `deck: `.
+fn deck_error(line: &str) -> Option<String> {
+    let event = serde_json::from_str::<Value>(line).ok()?;
+    if event["type"] != "user" {
+        return None;
+    }
+    contents(&event)
+        .filter(|c| c["type"] == "tool_result" && c["is_error"] == true)
+        .filter_map(|c| {
+            let output = result_text(c);
+            let error = output
+                .lines()
+                .rev()
+                .find_map(|l| l.strip_prefix("deck: "))?;
+            Some(truncate(error.trim(), 200))
+        })
+        .last()
 }
 
 /// The JSON report of `deck curate submit` in a tool's output, if there is one.
@@ -339,6 +372,24 @@ fn truncate(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_deck_command_says_why() {
+        let failed = r#"{"type":"user","message":{"content":[{"type":"tool_result",
+            "is_error":true,"content":"Exit code 1\ndeck: Curated has nothing to go on yet"}]}}"#;
+        assert_eq!(
+            deck_error(failed).as_deref(),
+            Some("Curated has nothing to go on yet")
+        );
+        // Another tool's error, or a Deck command that worked, is no reason.
+        let denied = r#"{"type":"user","message":{"content":[{"type":"tool_result",
+            "is_error":true,"content":"Permission to use Bash has been denied"}]}}"#;
+        assert_eq!(deck_error(denied), None);
+        let ok = r#"{"type":"user","message":{"content":[{"type":"tool_result",
+            "content":"deck: fine"}]}}"#;
+        assert_eq!(deck_error(ok), None);
+        assert_eq!(deck_error("not json"), None);
+    }
 
     #[test]
     fn describes_start_and_end() {

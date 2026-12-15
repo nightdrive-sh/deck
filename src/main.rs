@@ -13,7 +13,6 @@ mod genre_cli;
 mod genres;
 mod history;
 mod instance;
-mod lastfm;
 mod listened;
 mod lists;
 mod logging;
@@ -261,10 +260,6 @@ async fn run_mode(mode: Mode) -> Result<()> {
         Mode::CurateSubmit { dry_run } => {
             init_stderr_logging();
             curate::submit(dry_run).await
-        }
-        Mode::CurateGenres => {
-            init_stderr_logging();
-            curate::fill_genres().await
         }
         Mode::Genre(command) => {
             init_stderr_logging();

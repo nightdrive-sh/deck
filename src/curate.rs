@@ -5,10 +5,9 @@
 //! The check rules are a pure function, [`check`]: the candidates, their Spotify hits,
 //! the shelf, the history and the listened albums → a report and the list's albums.
 //!
-//! Last.fm is optional. With it, the taste is your listening history there and an album
-//! with [`LISTENED_MIN_PLAYS`] plays is listened. Without it, the taste is what Deck itself
-//! knows (the albums played in Deck lately, the shelf, earlier lists) and your own words
-//! in `~/.config/deck/taste.md`, and the albums played in Deck lately are the listened ones.
+//! The taste is what Deck itself knows (the albums played in Deck lately, the shelf,
+//! earlier lists) and your own words in `~/.config/deck/taste.md`, and the albums played
+//! in Deck lately are the listened ones.
 //!
 //! After too many Web API calls Spotify blocks the whole app for hours (429), Deck's
 //! search included. That is why searches go through [`lookup`]: already known
@@ -26,8 +25,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     catalog::{Album, Catalog, FoundAlbum},
     config::Config,
-    history::HistoryFile,
-    lastfm::{self, TopAlbum},
+    history::{HistoryFile, Played},
+    listened::ListenedFile,
     lists::{Curated, CuratedFiles, HistoryEntry, ListAlbum, normalize, same_album},
     store::unix_now,
 };
@@ -39,14 +38,11 @@ mod taste;
 pub use search::SearchCache;
 pub use taste::taste;
 
-pub use genres::fill_current as fill_genres;
 use search::lookup;
-use taste::{lastfm_client, load_shelf, played_in_deck};
+use taste::{listened_in_deck, load_shelf};
 
 /// Length of the Curated list.
 pub const MAX_ALBUMS: usize = 20;
-/// This many plays on Last.fm make an album listened.
-pub const LISTENED_MIN_PLAYS: u32 = 3;
 /// At most this many Spotify searches a day, across all `deck curate submit` runs.
 /// Spotify does not say where its limit is: 109 searches in four minutes once passed,
 /// but some 40 more the next morning brought a 429 with a block of almost ten hours.
@@ -78,8 +74,7 @@ pub enum Rejection {
     OnShelf,
     /// Suggested in an earlier round.
     SuggestedBefore,
-    /// At least [`LISTENED_MIN_PLAYS`] plays on Last.fm, or without Last.fm, played in
-    /// Deck lately.
+    /// Played in Deck lately (its History), or listened in Deck (`listened.json`).
     Listened,
     /// The same album is already on this list.
     Duplicate,
@@ -130,7 +125,7 @@ pub fn check(
     hits: &[Option<Vec<FoundAlbum>>],
     shelf: &[Album],
     history: &[HistoryEntry],
-    listened: &[TopAlbum],
+    listened: &[Played],
 ) -> (Report, Vec<ListAlbum>) {
     let mut passed: Vec<ListAlbum> = Vec::new();
     let mut rejected = Vec::new();
@@ -169,7 +164,7 @@ pub fn check(
             Some(Rejection::SuggestedBefore)
         } else if listened
             .iter()
-            .any(|l| l.plays >= LISTENED_MIN_PLAYS && same(&l.artist, &l.album))
+            .any(|l| l.uri == album.uri || same(&l.artist, &l.name))
         {
             Some(Rejection::Listened)
         } else if passed
@@ -219,7 +214,7 @@ fn known(
     candidate: &Candidate,
     shelf: &[Album],
     history: &[HistoryEntry],
-    listened: &[TopAlbum],
+    listened: &[Played],
 ) -> Option<Rejection> {
     let same =
         |artist: &str, name: &str| same_album(artist, name, &candidate.artist, &candidate.album);
@@ -229,7 +224,7 @@ fn known(
         Some(Rejection::SuggestedBefore)
     } else if listened
         .iter()
-        .any(|l| l.plays >= LISTENED_MIN_PLAYS && same(&l.artist, &l.album))
+        .any(|l| !l.name.is_empty() && same(&l.artist, &l.name))
     {
         Some(Rejection::Listened)
     } else {
@@ -273,14 +268,8 @@ pub async fn submit(dry_run: bool) -> Result<()> {
     let files = CuratedFiles::default_paths()?;
     let history = files.history()?;
     let mut catalog: Option<Catalog> = None;
-    let listened = match lastfm_client(config)? {
-        Some(lastfm) => {
-            lastfm
-                .listened_albums(&lastfm::albums_cache_path()?, LISTENED_MIN_PLAYS)
-                .await?
-        }
-        None => played_in_deck(&HistoryFile::default_path()?.load()),
-    };
+    let mut listened = HistoryFile::default_path()?.load();
+    listened.extend(listened_in_deck(&ListenedFile::default_path()?.load()));
 
     let skip: Vec<bool> = candidates
         .iter()

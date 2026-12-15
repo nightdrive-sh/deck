@@ -273,33 +273,3 @@ fn same_album_compares_both_names() {
         "No Other"
     ));
 }
-
-#[test]
-fn set_genres_fills_by_artist_and_keeps_the_rest() {
-    let dir = tempfile::tempdir().unwrap();
-    let files = CuratedFiles::in_dir(dir.path());
-    files
-        .publish(&round(vec![
-            entry("a1", "No Other", "Gene Clark", "x"),
-            entry("b2", "#1 Record", "Big Star", "y"),
-        ]))
-        .unwrap();
-    let by_artist = HashMap::from([("id-gene-clark".to_owned(), vec!["country".to_owned()])]);
-    files.set_genres(&by_artist).unwrap();
-
-    let albums = files.load().unwrap().unwrap().albums;
-    assert_eq!(albums[0].genres, ["country"]);
-    assert!(albums[1].genres.is_empty());
-    let text = fs::read_to_string(dir.path().join("curated.json")).unwrap();
-    assert!(text.contains(r#""genres": ["#));
-    // An album without genres writes none: older lists look as they did
-    assert_eq!(text.matches("genres").count(), 1);
-}
-
-#[test]
-fn set_genres_without_a_list_writes_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let files = CuratedFiles::in_dir(dir.path());
-    files.set_genres(&HashMap::new()).unwrap();
-    assert!(!dir.path().join("curated.json").exists());
-}

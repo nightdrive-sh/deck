@@ -7,10 +7,7 @@
 //! shelf, and a broken file is never overwritten: loading returns an error and nothing
 //! is written.
 
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use jiff::{SignedDuration, Timestamp};
@@ -176,22 +173,6 @@ impl CuratedFiles {
         save_json(&self.history, &history)?;
         save_json(&self.curated, &CuratedFile::from(&curated))?;
         Ok(Some(curated))
-    }
-
-    /// Gives the albums of the current list their rough genres, by artist id, and saves
-    /// the list. The list is reread first, so an album rejected meanwhile stays out; an
-    /// album whose artist is not in `by_artist` keeps what it had. A missing list is left
-    /// missing.
-    pub fn set_genres(&self, by_artist: &HashMap<String, Vec<String>>) -> Result<()> {
-        let Some(mut curated) = self.load()? else {
-            return Ok(());
-        };
-        for entry in &mut curated.albums {
-            if let Some(genres) = by_artist.get(&entry.album.artist_id) {
-                entry.genres.clone_from(genres);
-            }
-        }
-        save_json(&self.curated, &CuratedFile::from(&curated))
     }
 }
 

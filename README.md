@@ -24,16 +24,14 @@ so the list can be skimmed.
 
 The list is based on:
 
-- your **Last.fm listening history** (most played artists of all time and of the last 3
-  years and 12 months, and most played albums), if you use Last.fm,
 - what you **play in Deck** (the last 30 days) and, if you write one, a **few lines about
   the music you like** (`~/.config/deck/taste.md`),
 - your **shelf** (the records you value most),
 - **earlier lists**: what was suggested before, what you put on your shelf and what you
   dismissed.
 
-Albums you already know (3 or more plays on Last.fm, or without Last.fm, played in Deck
-lately), albums on your shelf and earlier suggestions never appear again. Deck learns as you go: **adding an album to your shelf**
+Albums you already know (played in Deck lately, or half of their tracks played in Deck
+before), albums on your shelf and earlier suggestions never appear again. Deck learns as you go: **adding an album to your shelf**
 tells the next list that you liked it, and **`d` (not for me)** removes the album and tells
 the next list to avoid records like it.
 
@@ -64,8 +62,7 @@ works without it.
   players.
 - **macOS**, or **Linux** (tested on Fedora Asahi Remix on Apple Silicon).
 - **Rust**, to build Deck from source.
-- For Curated (optional): **Claude Code**, and best a free **Last.fm account** that has
-  been recording what you listen to.
+- For Curated (optional): **Claude Code**.
 
 ## Installation
 
@@ -359,49 +356,30 @@ launcher.
 
 ## Setting up Curated (optional, recommended)
 
-Curated is put together once a week by Claude Code. It works best from your Last.fm
-listening history, and without Last.fm from what you play in Deck, your shelf and a few
-lines you write about your taste. You need:
+Curated is put together once a week by Claude Code, from what you play in Deck, your
+shelf and a few lines you write about your taste. You need:
 
-- **Best, a Last.fm account** with your listening history. Spotify can record your listening
-  there: in Last.fm, go to **Settings → Applications** and connect Spotify. The more
-  history there is, the better the list.
-- **With Last.fm, a Last.fm API key:** create one at
-  [last.fm/api/account/create](https://www.last.fm/api/account/create) (any application
-  name will do; the callback URL can be left empty). Copy the **API key**.
 - **[Claude Code](https://claude.com/claude-code)**, installed and signed in, so that the
   `claude` command works in the terminal. Each weekly run uses your Claude plan or API
   credits like any other Claude Code session.
 `deck` and `claude` must both be found in your terminal's `PATH` (check with
 `command -v deck claude`).
 
-### 1. Add Last.fm to the keys and config files, or write about your taste
+### 1. Write about your taste
 
-With Last.fm, add your API key to `~/.config/deck/keys.toml`:
-
-```toml
-lastfm_api_key = "your Last.fm API key"
-```
-
-and your username to `~/.config/deck/config.toml`:
-
-```toml
-lastfm_user = "your Last.fm username"
-```
-
-Check that it works (this prints your taste profile as JSON):
+Write a few lines about the music you like in `~/.config/deck/taste.md`, in your own
+words: artists and albums you love, eras, moods, what you want more of. Put some
+favourite albums on your shelf too. Check what the curator gets (this prints your taste
+profile as JSON):
 
 ```sh
 deck taste
 ```
 
-If something is missing, the error tells you what to add.
+The list gets better as you play in Deck, and you can edit the file any time.
 
-Without Last.fm, write a few lines about the music you like in
-`~/.config/deck/taste.md`, in your own words: artists and albums you love, eras, moods,
-what you want more of. Put some favourite albums on your shelf too. `deck taste` shows
-what the curator gets. The list gets better as you play in Deck, and you can edit the
-file any time.
+Deck used Last.fm for this until its API began to require a paid subscription (December
+2026). `lastfm_api_key` and `lastfm_user` left in your config files are ignored.
 
 ### 2. Make the first list
 
@@ -442,18 +420,13 @@ scripts/install-curate.sh --uninstall
 Deck). Claude can only run two Deck commands, write candidate files in
 `~/.cache/deck/curate/` and search the web:
 
-- `deck taste` prints your taste profile: Last.fm history (including every album you
-  have already listened to) if you use it, `taste.md`, what you have played in Deck
+- `deck taste` prints your taste profile: `taste.md`, what you have played in Deck
   lately, shelf, earlier lists and earlier candidates that were not on Spotify.
 - `deck curate submit [--dry-run]` reads album candidates with reasons, finds them on
   Spotify and reports which ones are accepted and why others are not (not on Spotify, on
   your shelf, suggested before, already listened to). Without `--dry-run` it saves the
   list. Claude also gives each album a genre, which Deck boils down to one to three
   coarse words for the list's rows.
-
-A list made before Deck showed genres gets them from the artists' Last.fm tags with
-`deck curate genres` (it needs `lastfm_api_key`). Spotify no longer gives apps the
-artists' genres.
 
 Claude picks about 24 candidates, checks them, replaces the rejected ones and saves the
 best 20. If the run fails, the previous list stays.
@@ -469,8 +442,8 @@ them meets it first, the others wait too.
 
 | Path | What is there |
 |---|---|
-| `~/.config/deck/config.toml` | Settings: `bitrate`, `lastfm_user` (other keys are an error, so a typo does not go unnoticed) |
-| `~/.config/deck/keys.toml` | API keys, readable by you only: `client_id`, `lastfm_api_key` |
+| `~/.config/deck/config.toml` | Settings: `bitrate` (other keys are an error, so a typo does not go unnoticed) |
+| `~/.config/deck/keys.toml` | API keys, readable by you only: `client_id` |
 | `~/.config/deck/taste.md` | Optional: a few lines about your taste, for Curated |
 | `~/.local/share/deck/` | Your data, the same on every computer you use Deck on (see below) |
 | `~/.local/share/deck/shelf.json` | Your shelf |
@@ -483,7 +456,6 @@ them meets it first, the others wait too.
 | `~/.cache/deck/` | Sign-ins (`credentials.json`, `webapi.json`), Deck's log `deck.log` (the previous run's log is `deck.log.1`), Curated's log `curate.log` and the caches below |
 | `~/.cache/deck/curate-searches.json` | Spotify searches of the last day by `deck curate submit` and `deck genre add`, the daily search count, and Curated's candidates that were not found on Spotify (kept for half a year) |
 | `~/.cache/deck/rate-limit.json` | A possible 429 block from Spotify, shared by Deck, `deck curate submit` and `deck genre add` |
-| `~/.cache/deck/lastfm-albums.json` | Albums you have listened to on Last.fm, fetched again after a day |
 | `~/.cache/deck/curate/` | The weekly Curated run's working folder: Claude's candidate files from the latest run |
 | `~/.local/state/deck/playback.json` | What was playing when you quit |
 | `~/.local/state/deck/picked.json` | The albums Pick for me has played (this computer's own) |

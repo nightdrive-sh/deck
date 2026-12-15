@@ -1,7 +1,7 @@
 //! A rough genre for an album on a list: its genres or its artist's ("nu jazz",
 //! "jazz fusion", "neo soul") reduced to one to three coarse words ("jazz", "soul"),
-//! short enough to sit at the end of a Curated row. Its sources are the curator's genre and
-//! Last.fm's tags (`curate::genres`); Spotify no longer gives its own apps genres.
+//! short enough to sit at the end of a Curated row. Its source is the curator's genre
+//! (`curate::genres`); Spotify no longer gives its own apps genres.
 //!
 //! The coarse words are the genre radios' names where they are a genre of their own
 //! (synthwave, shoegaze, bossa nova, see `genres/genres.json`) and the broad families
@@ -88,7 +88,7 @@ pub fn coarse(genres: &[String]) -> Vec<&'static str> {
             None => votes.push((word, 1, index)),
         }
     }
-    // Spotify and Last.fm list the most typical genres first: a tie goes to the earlier one.
+    // Genre lists name the most typical genres first: a tie goes to the earlier one.
     votes.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
     let alone = votes.first().is_some_and(|v| !BROAD.contains(&v.0));
     let shown = if alone { 1 } else { MAX_WORDS };
