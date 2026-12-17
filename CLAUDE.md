@@ -30,8 +30,10 @@ All four must pass before a commit.
 
 A release is `version` in `Cargo.toml` and a tag `vX.Y.Z`. Nightdrive installs Deck as the
 `deck` package from its COPR (`@nightdrive/nightdrive`), so once the tag is pushed, bump
-`deck/deck.spec` in nightdrive-packages (`Version`, `Release: 1`, a `%changelog` entry)
-and push that: COPR builds the new package, and Nightdrive's System update installs it.
+`deck/deck.spec` in nightdrive-packages (`Version`, `Release: 1`, a `%changelog` entry),
+put the tag archive's sha256 in `deck/sources.sha256` (the SRPM fails without it; check
+the archive's `git get-tar-commit-id` is the tag's commit) and push that: COPR builds the
+new package, and Nightdrive's System update installs it.
 
 ## Architecture
 
