@@ -4,14 +4,23 @@
 # Removal: --uninstall.
 set -euo pipefail
 
-LABEL="io.github.jarilehtinen.deck-curate"
+LABEL="sh.nightdrive.deck-curate"
+# The label used before the repo moved to nightdrive-sh. Its agent is always removed, so
+# a Mac that had it does not run the curate twice.
+OLD_LABEL="io.github.jarilehtinen.deck-curate"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$REPO/scripts/$LABEL.plist"
 DEST="$HOME/Library/LaunchAgents/$LABEL.plist"
+OLD_DEST="$HOME/Library/LaunchAgents/$OLD_LABEL.plist"
 DOMAIN="gui/$(id -u)"
 
-# Remove the old version if it is loaded.
+# Remove the old version if it is loaded, and the agent under the old label.
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+launchctl bootout "$DOMAIN/$OLD_LABEL" 2>/dev/null || true
+if [ -e "$OLD_DEST" ]; then
+    rm -f "$OLD_DEST"
+    echo "Removed the old agent: $OLD_DEST"
+fi
 
 if [ "${1:-}" = "--uninstall" ]; then
     rm -f "$DEST"

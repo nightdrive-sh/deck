@@ -11,7 +11,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>io.github.jarilehtinen.deck-curate</string>
+  <string>sh.nightdrive.deck-curate</string>
   <key>ProgramArguments</key>
   <array>
     <string>@DECK@</string>
