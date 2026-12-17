@@ -37,88 +37,128 @@ pub fn run() -> Result<()> {
     }
     let cache = config::private_cache_dir()?;
     let log = Log::open(&cache.join("curate.log"))?;
-    let result = run_claude(&cache, &log);
+    let result = Run::prepare(&cache).and_then(|run| run.start(&log));
+    finish(&log, result)
+}
+
+/// Ends the log with the failure, if the run failed, and passes the result on: an
+/// error makes `deck curate` exit non-zero, so launchd and Nightdrive see it.
+fn finish(log: &Log, result: Result<()>) -> Result<()> {
     if let Err(e) = &result {
         log.line(&format!("=== curate: failed: {e:#}"));
     }
     result
 }
 
-fn run_claude(cache: &Path, log: &Log) -> Result<()> {
+/// What a run needs: the `claude` to start, its `PATH`, its working directory and the
+/// Curated files it should write.
+struct Run {
+    claude: PathBuf,
+    path: OsString,
     // Claude's working directory: the candidate files are written here and stay until
     // the next run.
-    let work = cache.join("curate");
-    let home = config::home()?;
-    let path = search_path(&home)?;
-    let Some(claude) = find_in_path("claude", &path) else {
-        bail!("claude not found (PATH={})", path.to_string_lossy());
-    };
-    std::fs::create_dir_all(&work).with_context(|| format!("cannot create {}", work.display()))?;
-    remove_candidates(&work)?;
+    work: PathBuf,
+    files: CuratedFiles,
+}
 
-    let files = CuratedFiles::default_paths()?;
-    let before = created(&files);
-    log.line(&format!("=== curate: start ({})", claude.display()));
+impl Run {
+    fn prepare(cache: &Path) -> Result<Self> {
+        let home = config::home()?;
+        let path = search_path(&home)?;
+        let Some(claude) = find_in_path("claude", &path) else {
+            bail!("claude not found (PATH={})", path.to_string_lossy());
+        };
+        Ok(Self {
+            claude,
+            path,
+            work: cache.join("curate"),
+            files: CuratedFiles::default_paths()?,
+        })
+    }
 
-    let mut child = Command::new(&claude)
-        .arg("-p")
-        .arg(PROMPT)
-        .args(["--permission-mode", "dontAsk", "--allowedTools"])
-        .args(allowed_tools(&work))
-        .args([
-            "--strict-mcp-config",
-            "--no-session-persistence",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-        ])
-        .current_dir(&work)
-        .env("PATH", &path)
-        .env(INSIDE_RUN, "1")
-        // Lets the run start from a terminal where Claude Code is already running.
-        .env_remove("CLAUDECODE")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("cannot start {}", claude.display()))?;
+    fn start(&self, log: &Log) -> Result<()> {
+        let work = &self.work;
+        std::fs::create_dir_all(work)
+            .with_context(|| format!("cannot create {}", work.display()))?;
+        remove_candidates(work)?;
 
-    let stdout = child.stdout.take().context("no stdout from claude")?;
-    let stderr = child.stderr.take().context("no stderr from claude")?;
-    // The last error of a Deck command Claude ran: why the list was not made, if it
-    // wasn't (Claude stops when `deck taste` fails, say).
-    let mut why = None;
-    std::thread::scope(|scope| {
-        // Claude's own error messages go to the log as they are.
-        scope.spawn(|| {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                log.line(&line);
+        let before = created(&self.files);
+        log.line(&format!("=== curate: start ({})", self.claude.display()));
+
+        let mut child = Command::new(&self.claude)
+            .arg("-p")
+            .arg(PROMPT)
+            .args(["--permission-mode", "dontAsk", "--allowedTools"])
+            .args(allowed_tools(work))
+            .args([
+                "--strict-mcp-config",
+                "--no-session-persistence",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+            ])
+            .current_dir(work)
+            .env("PATH", &self.path)
+            .env(INSIDE_RUN, "1")
+            // Lets the run start from a terminal where Claude Code is already running.
+            .env_remove("CLAUDECODE")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("cannot start {}", self.claude.display()))?;
+
+        let stdout = child.stdout.take().context("no stdout from claude")?;
+        let stderr = child.stderr.take().context("no stderr from claude")?;
+        // The last error of a Deck command Claude ran, or Claude's own (an expired
+        // sign-in): why the list was not made, if it wasn't.
+        let mut why = None;
+        std::thread::scope(|scope| {
+            // Claude's own error messages go to the log as they are.
+            scope.spawn(|| {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    log.line(&line);
+                }
+            });
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Some(error) = deck_error(&line).or_else(|| claude_error(&line)) {
+                    why = Some(error);
+                }
+                for message in describe(&line) {
+                    log.line(&message);
+                }
             }
         });
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Some(error) = deck_error(&line) {
-                why = Some(error);
-            }
-            for message in describe(&line) {
-                log.line(&message);
-            }
-        }
-    });
-    let status = child.wait().context("claude did not finish")?;
+        let status = child.wait().context("claude did not finish")?;
 
-    match files.load() {
-        Ok(Some(curated)) if Some(&curated.created) != before.as_ref() => {
+        let made = match self.files.load() {
+            Ok(Some(curated)) if Some(&curated.created) != before.as_ref() => Some(curated),
+            _ => None,
+        };
+        if let Some(curated) = &made {
             log.line(&format!(
                 "=== curate: done, {} albums, round {}",
                 curated.albums.len(),
                 curated.round
             ));
-            Ok(())
         }
-        _ => match why {
-            Some(why) => bail!("the list was not made ({why}), the previous list stays"),
-            None => bail!("claude {status}, the list was not made and the previous list stays"),
-        },
+        // Claude's exit status decides, not its last message: with an expired sign-in
+        // Claude Code reports "success" and exits 1.
+        let exit = match status.code() {
+            Some(code) => format!("exit {code}"),
+            None => status.to_string(),
+        };
+        let why = why.map_or_else(String::new, |why| format!(": {why}"));
+        match (made.is_some(), status.success()) {
+            (true, true) => Ok(()),
+            (true, false) => bail!("claude failed ({exit}) after the list was made"),
+            (false, true) => bail!("the list was not made{why}, the previous list stays"),
+            (false, false) => {
+                bail!(
+                    "claude failed ({exit}){why}, the list was not made and the previous list stays"
+                )
+            }
+        }
     }
 }
 
@@ -250,9 +290,13 @@ fn describe(line: &str) -> Vec<String> {
         Some("result") => {
             let seconds = event["duration_ms"].as_u64().unwrap_or(0) / 1000;
             let cost = event["total_cost_usd"].as_f64().unwrap_or(0.0);
+            // An error such as an expired sign-in comes with the subtype "success".
+            let outcome = match event["is_error"] == true {
+                true => "error",
+                false => str_at("/subtype").unwrap_or("?"),
+            };
             vec![format!(
-                "end: {}, {} turns, {seconds} s, ${cost:.2}",
-                str_at("/subtype").unwrap_or("?"),
+                "end: {outcome}, {} turns, {seconds} s, ${cost:.2}",
                 event["num_turns"].as_u64().unwrap_or(0),
             )]
         }
@@ -331,6 +375,17 @@ fn deck_error(line: &str) -> Option<String> {
         .last()
 }
 
+/// Claude Code's own error in its final `result` line ("Invalid API key · Please run
+/// /login"), if it ended in one.
+fn claude_error(line: &str) -> Option<String> {
+    let event = serde_json::from_str::<Value>(line).ok()?;
+    if event["type"] != "result" || event["is_error"] != true {
+        return None;
+    }
+    let text = event["result"].as_str()?.trim();
+    (!text.is_empty()).then(|| truncate(text, 200))
+}
+
 /// The JSON report of `deck curate submit` in a tool's output, if there is one.
 fn report(output: &str) -> Option<Value> {
     let json = &output[output.find('{')?..=output.rfind('}')?];
@@ -370,125 +425,4 @@ fn truncate(text: &str, max: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_deck_command_says_why() {
-        let failed = r#"{"type":"user","message":{"content":[{"type":"tool_result",
-            "is_error":true,"content":"Exit code 1\ndeck: Curated has nothing to go on yet"}]}}"#;
-        assert_eq!(
-            deck_error(failed).as_deref(),
-            Some("Curated has nothing to go on yet")
-        );
-        // Another tool's error, or a Deck command that worked, is no reason.
-        let denied = r#"{"type":"user","message":{"content":[{"type":"tool_result",
-            "is_error":true,"content":"Permission to use Bash has been denied"}]}}"#;
-        assert_eq!(deck_error(denied), None);
-        let ok = r#"{"type":"user","message":{"content":[{"type":"tool_result",
-            "content":"deck: fine"}]}}"#;
-        assert_eq!(deck_error(ok), None);
-        assert_eq!(deck_error("not json"), None);
-    }
-
-    #[test]
-    fn describes_start_and_end() {
-        assert_eq!(
-            describe(r#"{"type":"system","subtype":"init","model":"claude-opus-5-5"}"#),
-            ["start: model claude-opus-5-5"]
-        );
-        assert_eq!(
-            describe(
-                r#"{"type":"result","subtype":"success","num_turns":15,
-                    "duration_ms":218345,"total_cost_usd":1.1049}"#
-            ),
-            ["end: success, 15 turns, 218 s, $1.10"]
-        );
-        assert!(describe(r#"{"type":"system","subtype":"hook"}"#).is_empty());
-    }
-
-    #[test]
-    fn describes_tool_calls() {
-        let line = r#"{"type":"assistant","message":{"content":[
-            {"type":"text","text":"Reading the profile."},
-            {"type":"tool_use","name":"Bash","input":{"command":"deck taste"}},
-            {"type":"tool_use","name":"ToolSearch","input":{"query":"x"}},
-            {"type":"tool_use","name":"WebSearch","input":{"query":"Gene Clark No Other"}},
-            {"type":"tool_use","name":"Write","input":{"file_path":"/w/round-1.json",
-                "content":"[{\"artist\":\"a\"},{\"artist\":\"b\"}]"}},
-            {"type":"tool_use","name":"Glob","input":{"pattern":"*"}}]}}"#;
-        assert_eq!(
-            describe(line),
-            [
-                "claude: Reading the profile.",
-                "$ deck taste",
-                "search: Gene Clark No Other",
-                "write: /w/round-1.json (2 candidates)",
-                r#"Glob: {"pattern":"*"}"#,
-            ]
-        );
-    }
-
-    #[test]
-    fn describes_results_and_reports() {
-        let report = r#"{\"accepted\":[{},{}],\"rejected\":[{\"reason\":\"not_found\",\"artist\":\"Gene Clark\",\"album\":\"No Other\"}],\"unused\":[],\"missing\":18,\"searched\":3,\"searches_left\":27}"#;
-        let line = format!(
-            r#"{{"type":"user","message":{{"content":[
-                {{"type":"tool_result","content":"{report}"}},
-                {{"type":"tool_result","content":[{{"type":"text","text":"abc"}}]}},
-                {{"type":"tool_result","is_error":true,"content":"Permission denied"}}]}}}}"#
-        );
-        assert_eq!(
-            describe(&line),
-            [
-                "  accepted 2, unused 0, missing 18, searched 3, searches left 27\n    \
-                 rejected not_found: Gene Clark – No Other",
-                "  ok (3 chars)",
-                "  ! Permission denied",
-            ]
-        );
-    }
-
-    #[test]
-    fn keeps_other_lines() {
-        assert_eq!(describe("Error: not signed in"), ["Error: not signed in"]);
-    }
-
-    #[test]
-    fn slug_replaces_everything_but_letters_and_digits() {
-        assert_eq!(
-            project_slug(Path::new("/Users/me/.cache/deck/curate")),
-            "-Users-me--cache-deck-curate"
-        );
-    }
-
-    #[test]
-    fn claude_may_only_submit() {
-        let tools = allowed_tools(Path::new("/w"));
-        assert!(tools.contains(&"Bash(deck curate submit:*)".to_owned()));
-        assert!(!tools.iter().any(|t| t == "Bash(deck curate:*)"));
-        assert!(tools.contains(&"Edit(./**)".to_owned()));
-    }
-
-    #[test]
-    fn finds_commands_in_path() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("claude"), "").unwrap();
-        let path = std::env::join_paths([Path::new("/nonexistent"), dir.path()]).unwrap();
-        assert_eq!(
-            find_in_path("claude", &path),
-            Some(dir.path().join("claude"))
-        );
-        assert_eq!(find_in_path("jq", &path), None);
-    }
-
-    #[test]
-    fn removes_only_candidate_files() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("round-1.json"), "[]").unwrap();
-        std::fs::write(dir.path().join(".start"), "").unwrap();
-        remove_candidates(dir.path()).unwrap();
-        assert!(!dir.path().join("round-1.json").exists());
-        assert!(dir.path().join(".start").exists());
-    }
-}
+mod tests;
